@@ -58,8 +58,8 @@ export function stageShot(name, state) {
     return { screen: SCREEN_PLAY, best: state.best };
   }
   if (name === 'match') {
-    // COVER: momen gol Harimau yang di-freeze — banner GOOOL!, confetti,
-    // bola di dalam gawang, pencetak gol tangan ke atas, kiper terjatuh.
+    // COVER: momen gol Harimau yang di-freeze — banner GOOOL!, kilau emas,
+    // bola di dalam gawang, pencetak gol tangan ke atas, kiper berlutut.
     stageCommon(state, 1, 0, 83);
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y + 20, 1, 0);
     setPlayer(state, TEAM_HOME, 2, 700, 260, 1, 0);
@@ -84,17 +84,10 @@ export function stageShot(name, state) {
     state.goalScorer = 'Budi';
     state.scorers = ['Budi'];
     state.crowd = 1;
+    // REVISI 8 Des 08:28 WIB (Hadi + BRUTUS): confetti kotak warna-warni
+    // DIHAPUS — terlihat seperti sampah di rumput. Diganti kilau emas +
+    // glow di gawang (digambar di drawGoalBanner, render.js).
     state.confetti = [];
-    for (let i = 0; i < 90; i++) {
-      state.confetti.push({
-        x: 1000 + ((i * 37) % 260),
-        y: 240 + ((i * 53) % 160),
-        vx: ((i * 29) % 80) - 40,
-        vy: -40 - ((i * 13) % 60),
-        colour: ['#fbbf24', '#f472b6', '#60a5fa', '#f8fafc', '#e5484d'][i % 5],
-        life: 1.5,
-      });
-    }
     state.controlled = hero; hero.controlled = true;
     state.stats.passes = 7; state.stats.shots = 3; state.stats.tackles = 5;
     return { screen: SCREEN_PLAY, best: state.best };
@@ -122,17 +115,8 @@ export function stageShot(name, state) {
     state.goalScorer = 'Fajar';
     state.scorers = ['Fajar'];
     state.crowd = 1;
+    // REVISI 8 Des 08:28 WIB: confetti DIHAPUS (lihat shot 'match').
     state.confetti = [];
-    for (let i = 0; i < 90; i++) {
-      state.confetti.push({
-        x: 20 + ((i * 37) % 260),
-        y: 240 + ((i * 53) % 160),
-        vx: ((i * 29) % 80) - 40,
-        vy: -40 - ((i * 13) % 60),
-        colour: ['#fbbf24', '#f472b6', '#60a5fa', '#f8fafc', '#3b82f6'][i % 5],
-        life: 1.5,
-      });
-    }
     state.controlled = scorer; scorer.controlled = true;
     state.stats.passes = 11; state.stats.shots = 6; state.stats.tackles = 8;
     return { screen: SCREEN_PLAY, best: state.best };

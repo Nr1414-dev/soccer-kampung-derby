@@ -372,28 +372,92 @@ function drawPlayer(ctx, p, t) {
   ctx.fill();
 
   if (p.lying) {
-    // Kiper terjatuh: badan terbaring di rumput.
+    // Kiper BERLUTUT menghadap gawang, tangan menutup muka (BRUTUS B,
+    // 8 Des 08:28 WIB — ganti pose rebah "kapsul kuning" yang tidak kebaca
+    // sebagai orang). Figur TEGAK: kepala + badan + tangan + nomor terlihat,
+    // nomor digambar tanpa cermin (pola yang sama seperti nomor dada di
+    // figur berdiri). Nama di atas kepala digambar sesudah blok ini, jadi
+    // tidak ada early return di sini.
+    const goalDir = p.team === TEAM_HOME ? -1 : 1; // gawang sendiri: kiri (home) / kanan (away)
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(pos.x, pos.y + 2, 18 * s, 5 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.save();
-    ctx.translate(pos.x, pos.y - 4 * s);
-    ctx.rotate(0.12);
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(goalDir, 1);
+    ctx.lineCap = 'round';
+    // Betis berlutut: dua garis pendek vertikal dari lutut ke tanah.
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(-6 * s, -16 * s);
+    ctx.lineTo(-6 * s, -2 * s);
+    ctx.moveTo(6 * s, -16 * s);
+    ctx.lineTo(6 * s, -2 * s);
+    ctx.stroke();
+    // Sepatu terlipat di belakang lutut.
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.ellipse(-7 * s, -1 * s, 5 * s, 2.6 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(7 * s, -1 * s, 5 * s, 2.6 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Celana.
+    ctx.fillStyle = shorts;
+    ctx.fillRect(-7 * s, -30 * s, 14 * s, 8 * s);
+    // Badan (kaos) + outline gelap tipis.
     ctx.fillStyle = shirt;
     ctx.strokeStyle = shirtDark;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 21 * s, 8 * s, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, -8 * s, -48 * s, 16 * s, 19 * s, 3 * s);
     ctx.fill();
     ctx.stroke();
+    // Nomor — tanpa cermin (counter-scale), tegak menghadap kamera.
+    ctx.save();
+    ctx.scale(goalDir, 1);
+    ctx.fillStyle = isGk ? '#1f2937' : p.team.trim;
+    ctx.font = `bold ${Math.max(9, 11 * s)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.num), 0, -38.5 * s);
+    ctx.restore();
+    // Lengan tertekuk ke atas, tangan ke muka.
+    ctx.strokeStyle = shirt;
+    ctx.lineWidth = 4.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(-7 * s, -46 * s);
+    ctx.lineTo(-12 * s, -52 * s);
+    ctx.lineTo(-5 * s, -58 * s);
+    ctx.moveTo(7 * s, -46 * s);
+    ctx.lineTo(12 * s, -52 * s);
+    ctx.lineTo(5 * s, -58 * s);
+    ctx.stroke();
+    // Kepala + rambut, outline tipis.
     ctx.fillStyle = skin;
     ctx.beginPath();
-    ctx.arc(23 * s, -3 * s, 6.5 * s, 0, Math.PI * 2);
+    ctx.arc(1.5 * s, -54 * s, 6.5 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = shorts;
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#1f2937';
     ctx.beginPath();
-    ctx.ellipse(-20 * s, 1 * s, 8 * s, 6 * s, 0, 0, Math.PI * 2);
+    ctx.arc(1.5 * s, -55.5 * s, 6.5 * s, Math.PI, Math.PI * 2);
     ctx.fill();
+    // Kedua tangan menutup muka.
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = 'rgba(0,0,0,0.20)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-2.5 * s, -55 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(6 * s, -55 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
-    return;
-  }
+  } else {
 
   ctx.save();
   ctx.translate(pos.x, pos.y + lift);
@@ -475,6 +539,7 @@ function drawPlayer(ctx, p, t) {
   ctx.arc(1.5 * s, -55.5 * s, 6.5 * s, Math.PI, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  } // akhir figur berdiri; kiper berlutut digambar di cabang if di atas
 
   // Nama pemain DI ATAS KEPALA (v3, koreksi Hadi 8 Des 08:08 WIB — gaya
   // PS/EA FC): putih tebal + outline gelap; nama lawan sedikit lebih redup.
@@ -643,11 +708,60 @@ function drawGoalBanner(ctx, state) {
   ctx.textAlign = 'right';
   ctx.fillText(`${state.score.home} - ${state.score.away}`, x + w - 24, y + h / 2 + 1);
   ctx.restore();
-  for (const c of state.confetti) {
-    const p = project(c.x, c.y);
-    ctx.fillStyle = c.colour;
-    ctx.fillRect(p.x - 3 * p.s, p.y - 5 * p.s, 7 * p.s, 10 * p.s);
+  // Kilau emas + glow di gawang (REVISI 8 Des 08:28 WIB, ganti confetti):
+  // HEMAT — hanya 12 kilau bintang 4-sisi, emas saja, di sekitar mulut
+  // gawang yang kebobolan + bola. Tanpa serpihan warna-warni di rumput.
+  if (state.goalTeam) {
+    const side = state.goalTeam === TEAM_HOME ? 1 : 0;
+    const dir = side === 0 ? -1 : 1;
+    const gx = side === 0 ? PITCH.x : PITCH.x + PITCH.w;
+    const bp = project(state.ball.x, state.ball.y);
+    const spots = [
+      [gx + dir * -10, GOAL.mouthTop - 30, 10],
+      [gx + dir * 8, GOAL.mouthTop + 10, 7],
+      [gx + dir * -60, GOAL.mouthTop + 40, 8],
+      [gx + dir * -30, GOAL.mouthBottom - 40, 10],
+      [gx + dir * 8, GOAL.mouthBottom - 10, 7],
+      [gx + dir * -10, GOAL.mouthBottom + 30, 10],
+      [gx + dir * -90, PITCH.y + PITCH.h / 2 - 60, 8],
+      [gx + dir * -90, PITCH.y + PITCH.h / 2 + 60, 8],
+      [gx + dir * -45, GOAL.mouthTop + 70, 7],
+      [gx + dir * -45, GOAL.mouthBottom - 70, 7],
+    ];
+    for (const [wx, wy, r] of spots) {
+      const p = project(wx, wy);
+      drawSparkle(ctx, p.x, p.y, r * p.s);
+    }
+    drawSparkle(ctx, bp.x - 22, bp.y - 18, 9 * bp.s);
+    drawSparkle(ctx, bp.x + 20, bp.y + 16, 7 * bp.s);
   }
+}
+
+// Bintang 4-sisi emas + glow lembut (satu kilau perayaan gol).
+function drawSparkle(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x, y, 1, x, y, r * 2.2);
+  g.addColorStop(0, 'rgba(251,191,36,0.35)');
+  g.addColorStop(1, 'rgba(251,191,36,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.fill();
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.35);
+  ctx.quadraticCurveTo(x, y, x + r * 0.35, y);
+  ctx.quadraticCurveTo(x, y, x, y + r * 0.35);
+  ctx.quadraticCurveTo(x, y, x - r * 0.35, y);
+  ctx.quadraticCurveTo(x, y, x, y - r * 0.35);
+  ctx.fill();
 }
 
 function drawTitle(ctx, state) {
