@@ -337,6 +337,15 @@ function awardGoal(state, team) {
   }
 }
 
+// Kiper yang kebobolan TERGELETAK di dalam gawang selama selebrasi
+// (8 Des 2026, ref-3 Hadi) — dibangkitkan lagi saat selebrasi habis
+// (updateWorld). HARUS dipanggil SESUDAH resetPositions, karena
+// resetPositions mematikan lying semua pemain.
+function layDownConcededGk(state, conceded) {
+  const gk = state.players.find((p) => p.team === conceded && p.role === 'GK');
+  if (gk) gk.lying = true;
+}
+
 // Tekel dengan TKL (tekel): peluang berhasil 0,55 + TKL/250 (TKL 92 ->
 // 92%, TKL 50 -> 75%). Gagal = tekel meleset (cooldown tetap jalan, bola
 // tidak berpindah). Dipakai kiper + AI + pemain yang dikendalikan.
@@ -436,12 +445,12 @@ function updateBall(state, dt) {
   // crossing the line is a goal kick, never a rebound off the back wall.
   const inMouth = b.y > GOAL.mouthTop && b.y < GOAL.mouthBottom;
   if (b.x < LEFT_GOAL_X + BALL.radius) {
-    if (inMouth && b.z < CROSSBAR) { awardGoal(state, TEAM_AWAY); resetPositions(state, TEAM_HOME); return; }
+    if (inMouth && b.z < CROSSBAR) { awardGoal(state, TEAM_AWAY); resetPositions(state, TEAM_HOME); layDownConcededGk(state, TEAM_HOME); return; }
     goalKick(state, TEAM_HOME);
     return;
   }
   if (b.x > RIGHT_GOAL_X - BALL.radius) {
-    if (inMouth && b.z < CROSSBAR) { awardGoal(state, TEAM_HOME); resetPositions(state, TEAM_AWAY); return; }
+    if (inMouth && b.z < CROSSBAR) { awardGoal(state, TEAM_HOME); resetPositions(state, TEAM_AWAY); layDownConcededGk(state, TEAM_AWAY); return; }
     goalKick(state, TEAM_AWAY);
     return;
   }
@@ -610,6 +619,7 @@ export function updateWorld(state, input, dt, sound) {
   state.events.length = 0;
   if (state.celebrate > 0) {
     state.celebrate -= dt;
+    if (state.celebrate <= 0) for (const p of state.players) p.lying = false;
     state.goalBanner = Math.max(0, state.goalBanner - dt);
     for (const c of state.confetti) {
       c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 260 * dt; c.life -= dt;

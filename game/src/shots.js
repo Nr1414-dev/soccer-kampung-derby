@@ -4,7 +4,7 @@
 // 1-match = di lapangan aja (main biasa, TANPA momen gol), 2-select = layar
 // pilih tim, 3-formation = layar formasi + susunan pemain, 4-fulltime =
 // statistik kedua tim. Staging 'goal' lama (momen gol Fajar) tetap ada di
-// kode sebagai bukti fitur gol (banner, kiper berlutut, tribun bersorak),
+// kode sebagai bukti fitur gol (banner, kiper tergeletak, tribun bersorak),
 // hanya tidak dipakai di set screenshot.
 import { PITCH, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM } from './render.js';
@@ -132,7 +132,7 @@ export function stageShot(name, state) {
     // Varian kedua: gol BALASAN Elang di gawang kiri — bukan duplikat cover.
     // Skor 1-1, jam 00:35, pencetak gol biru merayakan, kiper Harimau jatuh.
     stageCommon(state, 1, 1, 35);
-    setPlayer(state, TEAM_HOME, 1, PITCH.x + 70, CENTRE.y - 30, 1, 0, 62).lying = true;
+    setPlayer(state, TEAM_HOME, 1, PITCH.x + 55, CENTRE.y - 30, 1, 0, 62).lying = true;
     setPlayer(state, TEAM_HOME, 2, 420, 280, 1, 0, 90);
     setPlayer(state, TEAM_HOME, 5, 480, 500, 1, 0, 86);
     setPlayer(state, TEAM_HOME, 9, 700, 300, 1, 0, 80);

@@ -33,6 +33,13 @@ function userScorePair(state) {
   return { user, opp, userScore, oppScore };
 }
 
+// Skala visual pemain (8 Des 2026, ref-2 Hadi): pemain di referensi jauh
+// lebih besar — diukur dari crop: Joko ref ~135px (skala 2048) = ~84px
+// setara 1280, pemain kita 62s = ~59-65px. Faktor 1,35x -> tinggi figur
+// ~84s (dekat ~87px, jauh ~77px), mirip ref-2. HANYA visual: logika
+// (posisi, tabrakan, kecepatan) di world.js tidak berubah.
+const PLAYER_DRAW_SCALE = 1.35;
+
 // ---- Proyeksi top-down datar (RESKIN 8 Des 2026, referensi Hadi) --------
 // Referensi Hadi (ref-2): lapangan top-down datar, BUKAN broadcast oblique.
 // Dunia simulasi tetap top-down (world.js tidak berubah); proyeksi ini
@@ -79,17 +86,27 @@ const STARS = [];
   for (let i = 0; i < 46; i++) STARS.push({ x: 20 + rnd() * 1240, y: 6 + rnd() * 58, r: 0.8 + rnd() * 1.1 });
 }
 
-// Sorotan cahaya lampu sorot: trapesium putih transparan dari menara ke
-// lapangan. Digambar SETELAH lapangan (di createRenderer), sebelum pemain.
+// Sorotan cahaya lampu sorot (8 Des 2026, ref-2 Hadi): kerucut cahaya
+// DUA LAPIS dari menara ke lapangan — luar lembut + inti lebih terang,
+// sampai tengah lapangan. Digambar SETELAH lapangan (di createRenderer),
+// sebelum pemain. Alpha dijaga rendah supaya tidak menutupi pemain/bola.
 function drawLightBeams(ctx) {
-  ctx.fillStyle = 'rgba(255,250,220,0.07)';
   for (const lx of [110, 1170]) {
     const dir = lx < 640 ? 1 : -1;
+    ctx.fillStyle = 'rgba(255,250,220,0.09)';
     ctx.beginPath();
-    ctx.moveTo(lx - 14, 60);
-    ctx.lineTo(lx + 14, 60);
-    ctx.lineTo(lx + dir * 190, 330);
-    ctx.lineTo(lx - dir * 60, 330);
+    ctx.moveTo(lx - 16, 56);
+    ctx.lineTo(lx + 16, 56);
+    ctx.lineTo(lx + dir * 300, 540);
+    ctx.lineTo(lx - dir * 90, 540);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,250,220,0.08)';
+    ctx.beginPath();
+    ctx.moveTo(lx - 8, 56);
+    ctx.lineTo(lx + 8, 56);
+    ctx.lineTo(lx + dir * 170, 540);
+    ctx.lineTo(lx - dir * 40, 540);
     ctx.closePath();
     ctx.fill();
   }
@@ -385,7 +402,7 @@ function drawGoalFront(ctx, side) {
 // ---- Pemain: figur utuh ---------------------------------------------------
 function drawPlayer(ctx, p, t) {
   const pos = project(p.x, p.y);
-  const s = pos.s;
+  const s = pos.s * PLAYER_DRAW_SCALE; // figur 1,35x (ref-2); bayangan/kaki/baju/kepala ikut
   const H = 62 * s; // tinggi figur
   const moving = Math.hypot(p.vx, p.vy) > 40;
   const ph = t * 14 + p.num * 2.1;
@@ -408,108 +425,78 @@ function drawPlayer(ctx, p, t) {
   ctx.fill();
 
   if (p.lying) {
-    // Kiper BENAR-BENAR BERLUTUT (perbaikan 8 Des 09:0x WIB — cabang lama
-    // GAGAL: kepala di -54s + kaos -48s = tinggi total SAMA dengan berdiri,
-    // hanya kakinya yang beda, jadi crop-zoom parent + BRUTUS membuktikan
-    // kiper tetap terlihat berdiri. Cabang baru ini MEMENDEKKAN figur:
-    // kepala di -37s, total tinggi ~44s vs 62s berdiri (~30% lebih
-    // pendek), lutut MENYENTUH tanah, betis TERLIPAT horizontal di tanah.
-    // Nomor punggung tetap menghadap kamera (counter-scale). Nama di atas
-    // kepala ikut turun via figH (lihat nameY di bawah).
+    // Kiper TERGELETAK di dalam gawang (8 Des 2026, ref-3 Hadi): badan
+    // rebah menyamping, kepala ke arah gawang sendiri, kaki ke arah tengah
+    // lapangan. Menggantikan pose berlutut (tangan menutup muka).
     const goalDir = p.team === TEAM_HOME ? -1 : 1; // gawang sendiri: kiri (home) / kanan (away)
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillStyle = 'rgba(0,0,0,0.30)';
     ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 2, 18 * s, 5 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.x - 4 * s, pos.y + 2, 30 * s, 5 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.scale(goalDir, 1);
     ctx.lineCap = 'round';
-    // Paha pendek: dari pinggul ke lutut (hampir vertikal) — WARNA KULIT
-    // seperti referensi (sebelumnya gelap).
+    // Kaki (kulit) terentang ke belakang (-x lokal = ke tengah lapangan):
+    // satu lurus, satu sedikit tertekuk.
     ctx.strokeStyle = skin;
     ctx.lineWidth = 5 * s;
     ctx.beginPath();
-    ctx.moveTo(-4 * s, -12 * s);
-    ctx.lineTo(-6 * s, -3 * s);
-    ctx.moveTo(4 * s, -12 * s);
-    ctx.lineTo(6 * s, -3 * s);
+    ctx.moveTo(-26 * s, -6 * s);
+    ctx.lineTo(-38 * s, -2 * s);
+    ctx.moveTo(-26 * s, -10 * s);
+    ctx.lineTo(-36 * s, -8 * s);
+    ctx.lineTo(-40 * s, -3 * s);
     ctx.stroke();
-    // Betis TERLIPAT: garis horizontal di tanah, ke belakang (local -x =
-    // menjauhi gawang = ke arah tengah lapangan).
-    ctx.beginPath();
-    ctx.moveTo(-4 * s, -2 * s);
-    ctx.lineTo(-15 * s, -1 * s);
-    ctx.moveTo(4 * s, -2 * s);
-    ctx.lineTo(-7 * s, -1 * s);
-    ctx.stroke();
-    // Sepatu di ujung betis terlipat.
+    // Sepatu putih di ujung kaki.
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.ellipse(-15 * s, -1 * s, 4.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
-    ctx.ellipse(-7 * s, -1 * s, 4.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(-39 * s, -2 * s, 4 * s, 2.4 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(-41 * s, -3 * s, 4 * s, 2.4 * s, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Lutut (tempurung) MENYENTUH tanah: y -3.5s, r 3.5s -> dasar di y 0.
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(-6 * s, -3.5 * s, 3.5 * s, 0, Math.PI * 2);
-    ctx.arc(6 * s, -3.5 * s, 3.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-    // Celana di pinggul.
+    // Celana pendek gelap di pinggul.
     ctx.fillStyle = shorts;
-    ctx.fillRect(-8 * s, -15 * s, 16 * s, 6 * s);
-    // Badan (kaos) + outline gelap tipis — LEBIH PENDEK: -31s..-14s,
-    // LEBIH LEBAR seperti referensi (19s).
+    ctx.fillRect(-30 * s, -14 * s, 9 * s, 11 * s);
+    // Badan (kaos) rebah horizontal + outline gelap tipis.
     ctx.fillStyle = shirt;
     ctx.strokeStyle = shirtDark;
     ctx.lineWidth = 1.5;
-    roundRect(ctx, -9.5 * s, -31 * s, 19 * s, 17 * s, 3 * s);
+    roundRect(ctx, -21 * s, -16 * s, 26 * s, 14 * s, 3 * s);
     ctx.fill();
     ctx.stroke();
     // Nomor — tanpa cermin (counter-scale), tegak menghadap kamera.
+    // Pusat baju di koordinat lokal -8s; setelah counter-scale, posisi
+    // layar = -8*goalDir, jadi nomor tetap di tengah baju di kedua sisi.
     ctx.save();
     ctx.scale(goalDir, 1);
     ctx.fillStyle = isGk ? '#1f2937' : p.team.trim;
     ctx.font = `bold ${Math.max(9, 12 * s)}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(p.num), 0, -22.5 * s);
+    ctx.fillText(String(p.num), -8 * goalDir * s, -9 * s);
     ctx.restore();
-    // Lengan tertekuk ke atas, tangan ke muka — WARNA KULIT (referensi).
+    // Lengan: satu terentang ke depan (ke arah kepala), satu terlipat di dada.
     ctx.strokeStyle = skin;
     ctx.lineWidth = 4.5 * s;
     ctx.beginPath();
-    ctx.moveTo(-8 * s, -29 * s);
-    ctx.lineTo(-12 * s, -34 * s);
-    ctx.lineTo(-5 * s, -39 * s);
-    ctx.moveTo(8 * s, -29 * s);
-    ctx.lineTo(12 * s, -34 * s);
-    ctx.lineTo(5 * s, -39 * s);
+    ctx.moveTo(2 * s, -13 * s);
+    ctx.lineTo(14 * s, -6 * s);
+    ctx.moveTo(0 * s, -5 * s);
+    ctx.lineTo(8 * s, -3 * s);
     ctx.stroke();
-    // Kepala BESAR + rambut seperti referensi — pusat -37s (bukan -54s).
+    // Kepala di ujung +x lokal (ke arah gawang) + rambut + satu mata profil.
     ctx.fillStyle = skin;
     ctx.beginPath();
-    ctx.arc(1.5 * s, -37 * s, 8 * s, 0, Math.PI * 2);
+    ctx.arc(13 * s, -10 * s, 8 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
     ctx.fillStyle = '#1f2937';
     ctx.beginPath();
-    ctx.arc(1.5 * s, -38.5 * s, 8 * s, Math.PI, Math.PI * 2);
+    ctx.arc(13 * s, -11.5 * s, 8 * s, Math.PI, Math.PI * 2);
     ctx.fill();
-    // Kedua tangan menutup muka.
-    ctx.fillStyle = skin;
-    ctx.strokeStyle = 'rgba(0,0,0,0.20)';
-    ctx.lineWidth = 1;
+    ctx.fillStyle = '#1f2937';
     ctx.beginPath();
-    ctx.arc(-2.5 * s, -37 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.arc(16 * s, -9 * s, 1.4 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(6 * s, -37 * s, 4.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
     ctx.restore();
   } else {
 
@@ -615,7 +602,7 @@ function drawPlayer(ctx, p, t) {
   ctx.arc(4.5 * s, -53 * s, 1.4 * s, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  } // akhir figur berdiri; kiper berlutut digambar di cabang if di atas
+  } // akhir figur berdiri; kiper tergeletak digambar di cabang if di atas
 
 }
 
@@ -626,14 +613,14 @@ function drawPlayer(ctx, p, t) {
 // IDENTIK dengan ekor drawPlayer lama — hanya urutan gambar yang berubah.
 function drawNameTag(ctx, p, t) {
   const pos = project(p.x, p.y);
-  const s = pos.s;
-  const H = 62 * s; // tinggi figur
+  const s = pos.s; // pil/bar tetap ukuran lama (kecil seperti ref-2); hanya POSISI mengikuti figur besar
+  const H = 62 * s * PLAYER_DRAW_SCALE; // tinggi figur (skala visual 1,35x)
   // Nama pemain DI ATAS KEPALA dalam PIL GELAP (RESKIN referensi Hadi):
   // pil navy gelap + teks putih; pemain yang dikendalikan pil KUNING +
   // teks gelap (seperti "Agus" di referensi). Digambar sesudah figur.
-  // figH: kiper berlutut tingginya ~44s (bukan 62s) — nama harus ikut turun,
-  // kalau pakai H nama melayang ~18s di atas kepala.
-  const figH = p.lying ? 44 * s : H;
+  // figH: kiper tergeletak tingginya ~22s (badan rebah) — nama harus ikut
+  // turun, kalau pakai H nama melayang ~60s di atas badan.
+  const figH = p.lying ? 22 * s * PLAYER_DRAW_SCALE : H;
   const nameY = pos.y - figH - 6 * s; // dasar pil
   const pillH = Math.max(19, 20 * s);
   ctx.font = `bold ${Math.max(10, 12 * s)}px ${FONT}`;
@@ -670,7 +657,7 @@ function drawNameTag(ctx, p, t) {
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 2, 17 * s, 5 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.x, pos.y + 2, 17 * s * PLAYER_DRAW_SCALE, 5 * s, 0, 0, Math.PI * 2);
     ctx.stroke();
     const bobY = Math.sin(t * 5) * 2;
     ctx.fillStyle = '#fbbf24';
