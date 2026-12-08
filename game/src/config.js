@@ -59,9 +59,9 @@ export const AI = {
 };
 
 export const PALETTE = {
-  grassA: '#3a8f47',
-  grassB: '#2f8340',
-  surround: '#276b31',
+  grassA: '#34a047',
+  grassB: '#2a8f3d',
+  surround: '#1d5c2e',
   dirtA: '#a08050',
   dirtB: '#8d7a45',
   patch: 'rgba(96,140,70,0.4)',

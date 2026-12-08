@@ -40,29 +40,23 @@ function userScorePair(state) {
   return { user, opp, userScore, oppScore };
 }
 
-// ---- Proyeksi broadcast -------------------------------------------------
-// REVISI PINGGIRAN v3 (BRUTUS C+A, 8 Des 08:04 WIB): zoom kamera — rumput
-// menyentuh tepi kiri-kanan dan bawah frame. Garis jauh (y dunia = 96) di
-// layar y=168, lebar 1128; garis dekat (y dunia = 652) di layar y=720
-// (tepi bawah frame), lebar 1280 penuh. Skala pemain 0.66 (jauh) sampai
-// 1.12 (dekat). Kedua gawang tetap utuh: tiang gawang jatuh ~32-48px dari
-// tepi kiri-kanan (cek: mulut y 300-420 -> half 592-608 -> tiang x 32-48
-// kiri, 1232-1248 kanan; jaring menjorok 30px ke luar -> ujung ~2px dari
-// tepi, tidak terpotong).
-const FAR_Y = 168;
-const NEAR_Y = 720;
-const FAR_HALF = 564;
-const NEAR_HALF = 640;
+// ---- Proyeksi top-down datar (RESKIN 8 Des 2026, referensi Hadi) --------
+// Referensi Hadi (ref-2): lapangan top-down datar, BUKAN broadcast oblique.
+// Dunia simulasi tetap top-down (world.js tidak berubah); proyeksi ini
+// memetakan dunia ke layar dengan trapesium ringan: tepi atas lebih
+// sempit (x 170..1110, y 215), tepi bawah penuh (x 70..1210, y 700).
+// Skala pemain hampir seragam (0.92 jauh — 1.04 dekat), seperti referensi.
+const PITCH_TOP_Y = 215;
+const PITCH_BOT_Y = 700;
+const TOP_HALF = 470;
+const BOT_HALF = 570;
 
 function project(wx, wy) {
   const t = Math.max(0, Math.min(1, (wy - PITCH.y) / PITCH.h));
-  const y = FAR_Y + (NEAR_Y - FAR_Y) * Math.pow(t, 1.06);
-  const half = FAR_HALF + (NEAR_HALF - FAR_HALF) * t;
+  const y = PITCH_TOP_Y + (PITCH_BOT_Y - PITCH_TOP_Y) * t;
+  const half = TOP_HALF + (BOT_HALF - TOP_HALF) * t;
   const x = 640 + (wx - 640) * (half / (PITCH.w / 2));
-  // RONDE 3 (8 Des 2026): skala 0.80-1.30 (lama 0.66-1.12, +~20%) —
-  // kritik #1 Gemini: pemain sisi jauh cuma ~35px. Hanya s yang berubah;
-  // proyeksi x/y TIDAK berubah, jadi kedua gawang tetap di tempatnya.
-  const s = 0.80 + 0.50 * t;
+  const s = 0.92 + 0.12 * t;
   return { x, y, s, t };
 }
 
@@ -81,139 +75,136 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// ---- Langit, lampu, tribun ----------------------------------------------
+// ---- Langit malam, lampu sorot, tribun, papan iklan (RESKIN referensi) ---
 const CROWD_COLS = ['#f4f4f5', '#fbbf24', '#60a5fa', '#f472b6', '#a78bfa', '#34d399', '#f87171', '#e7e5e4'];
 
-function crowdColour(i) {
-  return CROWD_COLS[i % CROWD_COLS.length];
+// Bintang deterministik di langit (bukan acak tiap frame).
+const STARS = [];
+{
+  let seed = 987654;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  for (let i = 0; i < 46; i++) STARS.push({ x: 20 + rnd() * 1240, y: 6 + rnd() * 58, r: 0.8 + rnd() * 1.1 });
 }
 
-function drawSkyAndStands(ctx, state, t) {
-  // Langit malam (diperdalam sedikit di v3 supaya zona atas tenang).
-  const sky = ctx.createLinearGradient(0, 0, 0, 70);
-  sky.addColorStop(0, '#070d1f');
-  sky.addColorStop(1, '#141d3a');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, FIELD.width, 72);
-  // Menara lampu sorot (v3): DUA menara di x=440 dan x=840 — SENGAJA jauh
-  // dari score bug (x 16-268, y 14-50): tidak ada glow di belakang bug.
-  // Glow lembut, radius kecil, supaya langit tetap gelap tenang.
-  for (const lx of [440, 840]) {
-    const g = ctx.createRadialGradient(lx, 14, 4, lx, 14, 110);
-    g.addColorStop(0, 'rgba(255,250,220,0.55)');
-    g.addColorStop(0.3, 'rgba(255,244,190,0.16)');
-    g.addColorStop(1, 'rgba(255,244,190,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(lx - 110, 0, 220, 130);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(lx - 2, 18, 4, 42);
-    ctx.fillStyle = '#fef9c3';
-    ctx.fillRect(lx - 24, 8, 48, 10);
-  }
-  // Tribun: dasar gelap + kerumunan penonton.
-  ctx.fillStyle = '#232839';
-  ctx.fillRect(0, 58, FIELD.width, 110);
-  ctx.fillStyle = '#1a1e2c';
-  ctx.fillRect(0, 58, FIELD.width, 8);
-  // Siluet kampung (v3, zona atas): atap rumah + kubah + menara, warna
-  // sangat gelap tanpa teks. Celah x 0-300 dibiarkan kosong supaya area di
-  // belakang score bug tetap gelap polos.
-  ctx.fillStyle = '#0b1120';
-  const roofs = [
-    [330, 46, 64, 18], [410, 40, 52, 24], [480, 48, 70, 16], [570, 42, 56, 22],
-    [700, 46, 66, 18], [790, 40, 54, 24], [870, 48, 68, 16], [970, 42, 58, 22],
-    [1060, 46, 64, 18], [1150, 40, 56, 24],
-  ];
-  for (const [hx, hy, hw, hh] of roofs) {
-    ctx.fillRect(hx, hy + hh * 0.4, hw, 64 - hy - hh * 0.4);
+// Sorotan cahaya lampu sorot: trapesium putih transparan dari menara ke
+// lapangan. Digambar SETELAH lapangan (di createRenderer), sebelum pemain.
+function drawLightBeams(ctx) {
+  ctx.fillStyle = 'rgba(255,250,220,0.07)';
+  for (const lx of [110, 1170]) {
+    const dir = lx < 640 ? 1 : -1;
     ctx.beginPath();
-    ctx.moveTo(hx - 4, hy + hh * 0.4);
-    ctx.lineTo(hx + hw / 2, hy);
-    ctx.lineTo(hx + hw + 4, hy + hh * 0.4);
+    ctx.moveTo(lx - 14, 60);
+    ctx.lineTo(lx + 14, 60);
+    ctx.lineTo(lx + dir * 190, 330);
+    ctx.lineTo(lx - dir * 60, 330);
     ctx.closePath();
     ctx.fill();
   }
-  // Kubah + menara masjid kecil di tengah (x 640), siluet saja.
-  ctx.beginPath();
-  ctx.arc(640, 56, 16, Math.PI, 0);
-  ctx.fill();
-  ctx.fillRect(624, 56, 32, 8);
-  ctx.fillRect(668, 30, 5, 34);
-  ctx.beginPath();
-  ctx.arc(670.5, 28, 5, Math.PI, 0);
-  ctx.fill();
-  // Jendela kampung: 4 titik redup saja, bukan warna terang.
-  ctx.fillStyle = 'rgba(251,191,36,0.45)';
-  for (const [wx, wy] of [[352, 54], [502, 56], [722, 54], [1092, 56]]) {
-    ctx.fillRect(wx, wy, 2, 2);
+}
+
+function drawSkyAndStands(ctx, state, t) {
+  // Langit malam gelap + bintang + bulan sabit.
+  const sky = ctx.createLinearGradient(0, 0, 0, 76);
+  sky.addColorStop(0, '#070b1d');
+  sky.addColorStop(1, '#101838');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, FIELD.width, 76);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const st of STARS) {
+    ctx.beginPath();
+    ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+    ctx.fill();
   }
-  for (let row = 0; row < 5; row++) {
-    const y = 74 + row * 18;
-    for (let x = 8; x < FIELD.width - 8; x += 11) {
-      const i = Math.floor(x / 11) + row * 131;
-      const bounce = state.crowd > 0.6 && (i % 4 === 0) ? Math.abs(Math.sin(t * 9 + i)) * 4 * state.crowd : 0;
-      // REAKSI TRIBUN saat gol (BRUTUS #1, 8 Des 08:44 WIB — tribun di shot
-      // gol harus BERBEDA dari kickoff): saat crowd >= 0.9 (shot gol) dan
-      // ada goalTeam, seksi di belakang gawang yang kebobolan bersorak —
-      // titik lebih terang, terangkat 8px, kedua tangan ke atas. Kickoff
-      // (crowd 0.3, goalTeam null) dan full-time tidak kena.
-      const cheering = state.crowd >= 0.9 && !!state.goalTeam
-        && (state.goalTeam === TEAM_HOME ? x > 940 : x < 340);
-      const lift = cheering ? 8 : 0;
-      ctx.fillStyle = cheering ? (i % 3 === 0 ? '#fef9c3' : '#ffffff') : crowdColour(i);
-      ctx.beginPath();
-      ctx.arc(x, y - bounce - lift - 3, cheering ? 3.8 : 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(x - 3, y - bounce - lift, 6, 7);
-      if (cheering) {
-        // Kedua tangan ke atas.
-        ctx.strokeStyle = crowdColour(i);
-        ctx.lineWidth = 1.6;
+  // Bulan sabit (di kanan atas — tengah atas dipakai scoreboard).
+  ctx.fillStyle = '#fef9c3';
+  ctx.beginPath();
+  ctx.arc(1010, 32, 17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0d1330';
+  ctx.beginPath();
+  ctx.arc(1018, 27, 15, 0, Math.PI * 2);
+  ctx.fill();
+  // Dua menara lampu sorot di pojok (x 110 dan 1170).
+  for (const lx of [110, 1170]) {
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(lx - 3, 58, 6, 20);
+    ctx.fillStyle = '#334155';
+    roundRect(ctx, lx - 52, 12, 104, 36, 6);
+    ctx.fill();
+    ctx.fillStyle = '#fef9c3';
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 4; c++) {
         ctx.beginPath();
-        ctx.moveTo(x - 2, y - bounce - lift - 4);
-        ctx.lineTo(x - 5, y - bounce - lift - 11);
-        ctx.moveTo(x + 2, y - bounce - lift - 4);
-        ctx.lineTo(x + 5, y - bounce - lift - 11);
-        ctx.stroke();
+        ctx.arc(lx - 36 + c * 24, 22 + r * 16, 6, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
-  // Spanduk tribun.
-  ctx.fillStyle = '#a92c30';
-  ctx.fillRect(470, 96, 340, 26);
+  // Tribun: dasar gelap + kerumunan penonton berupa titik warna-warni.
+  ctx.fillStyle = '#1c2138';
+  ctx.fillRect(0, 76, FIELD.width, 108);
+  // Pita bendera segitiga kecil di atas tribun.
+  for (let x = 0; x < FIELD.width; x += 22) {
+    ctx.fillStyle = CROWD_COLS[Math.floor(x / 22) % CROWD_COLS.length];
+    ctx.beginPath();
+    ctx.moveTo(x, 78);
+    ctx.lineTo(x + 11, 78);
+    ctx.lineTo(x + 5.5, 88);
+    ctx.closePath();
+    ctx.fill();
+  }
+  for (let row = 0; row < 8; row++) {
+    const y = 94 + row * 11;
+    for (let x = 8; x < FIELD.width - 8; x += 11) {
+      const i = Math.floor(x / 11) + row * 131;
+      // REAKSI TRIBUN saat gol: seksi di belakang gawang yang kebobolan
+      // bersorak — titik lebih terang + terangkat. Kickoff (crowd 0.3)
+      // dan full-time tidak kena.
+      const cheering = state.crowd >= 0.9 && !!state.goalTeam
+        && (state.goalTeam === TEAM_HOME ? x > 940 : x < 340);
+      const lift = cheering ? 6 : 0;
+      ctx.fillStyle = cheering ? (i % 3 === 0 ? '#fef9c3' : '#ffffff') : CROWD_COLS[i % CROWD_COLS.length];
+      ctx.beginPath();
+      ctx.arc(x, y - lift, cheering ? 3.8 : 3.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Bendera kecil HAR / ELA di tribun.
+  ctx.fillStyle = '#e5484d';
+  ctx.fillRect(470, 100, 56, 24);
   ctx.fillStyle = '#ffffff';
-  ctx.font = `bold 19px ${FONT}`;
+  ctx.font = `bold 14px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('HARIMAU FC', 640, 110);
-  ctx.fillStyle = '#1d4ed8';
-  ctx.fillRect(140, 100, 190, 22);
-  ctx.fillStyle = '#fde68a';
-  ctx.font = `bold 15px ${FONT}`;
-  ctx.fillText('KAMPUNG DERBY', 235, 112);
-  ctx.fillStyle = '#fde68a';
-  ctx.fillRect(950, 100, 190, 22);
-  ctx.fillStyle = '#1f2937';
-  ctx.font = `bold 15px ${FONT}`;
-  ctx.fillText('ELANG FC', 1045, 112);
-  // Papan iklan garis jauh (antara tribun dan lapangan).
-  drawAdBoards(ctx, 150, 168, 17, 11);
+  ctx.fillText('HAR', 498, 113);
+  ctx.fillStyle = '#3b82f6';
+  ctx.fillRect(754, 100, 56, 24);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('ELA', 782, 113);
+  // Papan iklan sponsor kampung (5 papan warna, seperti referensi).
+  drawAdBoards(ctx, 186, 28);
 }
 
-const ADS = ['WARUNG KOPI MBAH SLAMET', 'KAMPUNG DERBY', 'TOKO KELONTONG BU RT', 'HARIMAU FC', 'ELANG FC', 'BENGKEL MOTOR JAYA'];
+// Papan iklan sponsor kampung — 5 papan warna seperti referensi Hadi.
+const ADS = [
+  { text: 'WARUNG KOPI MBAH SLAMET', bg: '#fef3c7', fg: '#1f2937' },
+  { text: 'TOKO KELONTONG BU RT', bg: '#16a34a', fg: '#ffffff' },
+  { text: 'KAMPUNG DERBY', bg: '#facc15', fg: '#1f2937' },
+  { text: 'BENGKEL MOTOR JAYA', bg: '#dc2626', fg: '#ffffff' },
+  { text: 'ES CAMPUR PAK RW', bg: '#2563eb', fg: '#ffffff' },
+];
 
-function drawAdBoards(ctx, y0, y1, h, fontPx) {
-  const n = 6;
-  const w = FIELD.width / n;
-  for (let i = 0; i < n; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#f8fafc' : '#111827';
+function drawAdBoards(ctx, y0, h) {
+  const w = FIELD.width / ADS.length;
+  ADS.forEach((ad, i) => {
+    ctx.fillStyle = ad.bg;
     ctx.fillRect(i * w + 1, y0, w - 2, h);
-    ctx.fillStyle = i % 2 === 0 ? '#1f2937' : '#fbbf24';
-    ctx.font = `bold ${fontPx}px ${FONT}`;
+    ctx.fillStyle = ad.fg;
+    ctx.font = `bold 15px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(ADS[i], i * w + w / 2, y0 + h / 2 + 0.5);
-  }
+    ctx.fillText(ad.text, i * w + w / 2, y0 + h / 2 + 0.5);
+  });
 }
 
 // ---- Lapangan ------------------------------------------------------------
@@ -251,11 +242,10 @@ function pitchPoly(ctx, pts) {
 }
 
 function drawPitch(ctx) {
-  // v3: TIDAK ADA lagi apron hitam bawah — rumput keliling (surround, lebih
-  // gelap dari lajur) mengisi seluruh area y 168-720 sampai tepi frame,
-  // jadi tidak ada zona hitam polos di kiri-kanan/bawah lapangan.
+  // RESKIN: area di luar lapangan hijau gelap (bukan hitam) sampai tepi
+  // frame bawah; rumput menyentuh tepi kiri-kanan dan bawah.
   ctx.fillStyle = PALETTE.surround;
-  ctx.fillRect(0, FAR_Y, FIELD.width, FIELD.height - FAR_Y);
+  ctx.fillRect(0, PITCH_TOP_Y, FIELD.width, FIELD.height - PITCH_TOP_Y);
   // Rumput: 10 lajur potong berselang-seling.
   for (let i = 0; i < 10; i++) {
     const x0 = PITCH.x + (i * PITCH.w) / 10;
@@ -338,20 +328,11 @@ function drawPitch(ctx) {
     }
     ctx.stroke();
   }
-  // v3: papan iklan garis dekat DIHAPUS — rumput kini menyentuh tepi bawah
-  // frame, dan BRUTUS melarang pagar/papan di tepi bawah. Papan iklan garis
-  // jauh (di drawSkyAndStands) tetap ada.
-  // Vignette hangat (v3): sudut-sudut digelapkan lembut supaya pinggiran
-  // lebih tenang dari lapangan; pemain/gawang digambar sesudah ini sehingga
-  // tetap terang. Score bug + banner digambar sesudah ini juga.
-  const vig = ctx.createRadialGradient(640, 430, 380, 640, 430, 780);
-  vig.addColorStop(0, 'rgba(26,16,2,0)');
-  vig.addColorStop(1, 'rgba(26,16,2,0.20)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  // RESKIN: vignette lama dihapus — sorotan lampu sorot (drawLightBeams)
+  // yang memberi suasana malam, digambar sesudah lapangan.
 }
 
-// ---- Gawang ---------------------------------------------------------------
+// ---- Gawang (RESKIN: top-down datar seperti referensi) ----------------
 function goalPosts(side) {
   const gx = side === 0 ? PITCH.x : PITCH.x + PITCH.w;
   const top = project(gx, GOAL.mouthTop);
@@ -359,49 +340,50 @@ function goalPosts(side) {
   return { top, bot, gx };
 }
 
-function drawGoalBack(ctx, side) {
+// Gawang digambar datar: garis mulut putih tegak + jaring segitiga yang
+// menjorok keluar lapangan + dua tiang kecil di ujung mulut.
+function drawGoal(ctx, side) {
   const { top, bot } = goalPosts(side);
   const dir = side === 0 ? -1 : 1;
-  // Jaring: kotak kecil yang menjorok keluar lapangan.
-  const depth = 30;
-  ctx.fillStyle = 'rgba(248,250,252,0.35)';
+  const depth = 46;
+  const midY = (top.y + bot.y) / 2;
+  const apexX = top.x + dir * depth;
+  // Jaring: segitiga dari mulut ke titik luar + garis mesh di dalamnya.
+  ctx.fillStyle = 'rgba(248,250,252,0.28)';
   ctx.beginPath();
   ctx.moveTo(top.x, top.y);
   ctx.lineTo(bot.x, bot.y);
-  ctx.lineTo(bot.x + dir * depth, bot.y - 6);
-  ctx.lineTo(top.x + dir * depth, top.y - 6);
+  ctx.lineTo(apexX, midY);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1;
-  for (let i = 1; i < 4; i++) {
+  for (let i = 1; i <= 3; i++) {
     const f = i / 4;
+    const y = top.y + (bot.y - top.y) * f;
     ctx.beginPath();
-    ctx.moveTo(top.x + (bot.x - top.x) * f, top.y + (bot.y - top.y) * f);
-    ctx.lineTo(top.x + (bot.x - top.x) * f + dir * depth, top.y + (bot.y - top.y) * f - 6);
+    ctx.moveTo(top.x, y);
+    ctx.lineTo(apexX, midY + (y - midY) * 0.25);
     ctx.stroke();
   }
-}
-
-function drawGoalFront(ctx, side) {
-  const { top, bot } = goalPosts(side);
-  const hTop = 38 * top.s;
-  const hBot = 38 * bot.s;
+  ctx.beginPath();
+  ctx.moveTo(top.x, top.y + (bot.y - top.y) * 0.33);
+  ctx.lineTo(apexX, midY);
+  ctx.lineTo(bot.x, bot.y - (bot.y - top.y) * 0.33);
+  ctx.stroke();
+  // Garis mulut gawang + tiang.
   ctx.strokeStyle = '#f8fafc';
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
-  // Tiang.
   ctx.beginPath();
   ctx.moveTo(top.x, top.y);
-  ctx.lineTo(top.x, top.y - hTop);
-  ctx.moveTo(bot.x, bot.y);
-  ctx.lineTo(bot.x, bot.y - hBot);
+  ctx.lineTo(bot.x, bot.y);
   ctx.stroke();
-  // Mistar.
+  ctx.fillStyle = '#f8fafc';
   ctx.beginPath();
-  ctx.moveTo(top.x, top.y - hTop);
-  ctx.lineTo(bot.x, bot.y - hBot);
-  ctx.stroke();
+  ctx.arc(top.x, top.y, 4, 0, Math.PI * 2);
+  ctx.arc(bot.x, bot.y, 4, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // ---- Pemain: figur utuh ---------------------------------------------------
@@ -613,21 +595,24 @@ function drawPlayer(ctx, p, t) {
   ctx.restore();
   } // akhir figur berdiri; kiper berlutut digambar di cabang if di atas
 
-  // Nama pemain DI ATAS KEPALA (v3, koreksi Hadi 8 Des 08:08 WIB — gaya
-  // PS/EA FC): putih tebal + outline gelap; nama lawan sedikit lebih redup.
-  // Digambar sesudah figur, di ruang layar (di luar save/restore translate).
+  // Nama pemain DI ATAS KEPALA dalam PIL GELAP (RESKIN referensi Hadi):
+  // pil navy gelap + teks putih; pemain yang dikendalikan pil KUNING +
+  // teks gelap (seperti "Agus" di referensi). Digambar sesudah figur.
   // figH: kiper berlutut tingginya ~44s (bukan 62s) — nama harus ikut turun,
   // kalau pakai H nama melayang ~18s di atas kepala.
   const figH = p.lying ? 44 * s : H;
-  const nameY = pos.y - figH - 6 * s;
+  const nameY = pos.y - figH - 6 * s; // dasar pil
+  const pillH = Math.max(19, 20 * s);
   ctx.font = `bold ${Math.max(10, 12 * s)}px ${FONT}`;
+  const tw = ctx.measureText(p.name.toUpperCase()).width;
+  const pillW = tw + 16;
+  ctx.fillStyle = p.controlled ? '#facc15' : 'rgba(10,14,22,0.88)';
+  roundRect(ctx, pos.x - pillW / 2, nameY - pillH, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.fillStyle = p.controlled ? '#1f2937' : (p.team === TEAM_HOME ? '#ffffff' : 'rgba(226,232,240,0.92)');
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = 'rgba(0,0,0,0.78)';
-  ctx.strokeText(p.name.toUpperCase(), pos.x, nameY);
-  ctx.fillStyle = p.team === TEAM_HOME ? '#ffffff' : 'rgba(226,232,240,0.85)';
-  ctx.fillText(p.name.toUpperCase(), pos.x, nameY);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(p.name.toUpperCase(), pos.x, nameY - pillH / 2 + 0.5);
 
   // Bar STAMINA (RONDE 3): tipis DI BAWAH nama, di atas kepala — hijau
   // (>50), kuning (25-50), merah (<25). Bar kosong sebagian = pemain baru
@@ -657,9 +642,9 @@ function drawPlayer(ctx, p, t) {
     const bobY = Math.sin(t * 5) * 2;
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y - H - 24 * s + bobY);
-    ctx.lineTo(pos.x - 6 * s, pos.y - H - 34 * s + bobY);
-    ctx.lineTo(pos.x + 6 * s, pos.y - H - 34 * s + bobY);
+    ctx.moveTo(pos.x, pos.y - H - 44 * s + bobY);
+    ctx.lineTo(pos.x - 6 * s, pos.y - H - 54 * s + bobY);
+    ctx.lineTo(pos.x + 6 * s, pos.y - H - 54 * s + bobY);
     ctx.closePath();
     ctx.fill();
   }
@@ -703,53 +688,44 @@ function drawBall(ctx, b) {
 }
 
 // ---- HUD gaya siaran TV -----------------------------------------------------
-function drawScoreBug(ctx, state) {
-  const x = 16;
-  const y = 14;
-  const w = 252;
-  const h = 36;
-  const { user, opp, userScore, oppScore } = userScorePair(state);
-  ctx.fillStyle = 'rgba(10,14,22,0.88)';
-  roundRect(ctx, x, y, w, h, 7);
-  ctx.fill();
-  ctx.fillStyle = user.colour;
-  roundRect(ctx, x + 4, y + 5, 46, h - 10, 4);
-  ctx.fill();
-  ctx.fillStyle = opp.colour;
-  roundRect(ctx, x + w - 96, y + 5, 46, h - 10, 4);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `bold 15px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(user.short, x + 27, y + h / 2 + 0.5);
-  ctx.fillText(opp.short, x + w - 73, y + h / 2 + 0.5);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `bold 19px ${FONT}`;
-  ctx.fillText(`${userScore} - ${oppScore}`, x + 108, y + h / 2);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 16px ${FONT}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(fmtClock(state.clock), x + w - 42, y + h / 2);
+// ---- Scoreboard ATAS TENGAH model pil (RESKIN referensi Hadi) -------------
+// Pil merah HARIMAU | skor besar "0 - 0" + "menit X'" kuning di bawahnya |
+// pil biru ELANG. Menit = menit berjalan match 2:00 (0-60 dtk = menit 1',
+// 60-120 dtk = menit 2'). Urutan tim mengikuti tim yang dipilih pemain.
+function matchMinute(state) {
+  const elapsed = Math.max(0, MATCH_SECONDS - state.clock);
+  return Math.min(2, Math.floor(elapsed / 60) + 1);
 }
 
-function drawNameplate(ctx, state) {
-  const p = state.controlled;
-  if (!p || state.goalBanner > 0) return; // jangan menumpuk banner gol
-  const x = 16;
-  const y = 606;
-  ctx.fillStyle = 'rgba(10,14,22,0.85)';
-  roundRect(ctx, x, y, 168, 28, 5);
+function drawScoreBug(ctx, state) {
+  const { user, opp, userScore, oppScore } = userScorePair(state);
+  const pillH = 44;
+  const pillY = 12;
+  const nameW = 150;
+  const scoreW = 130;
+  const totalW = nameW * 2 + scoreW;
+  const x0 = (FIELD.width - totalW) / 2;
+  // Pil nama tim kiri (tim user) + kanan (lawan).
+  ctx.fillStyle = user.colour;
+  roundRect(ctx, x0, pillY, nameW, pillH, 10);
   ctx.fill();
-  ctx.fillStyle = p.team.colour;
-  ctx.fillRect(x, y, 5, 28);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `bold 15px ${FONT}`;
-  ctx.textAlign = 'left';
+  ctx.fillStyle = opp.colour;
+  roundRect(ctx, x0 + nameW + scoreW, pillY, nameW, pillH, 10);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold 24px ${FONT}`;
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // Nameplate: NAMA saja, tanpa nomor (koreksi Hadi 8 Des 08:08 WIB).
-  // Nomor hanya ada di baju pemain.
-  ctx.fillText(p.name.toUpperCase(), x + 14, y + 15);
+  ctx.fillText(user.name, x0 + nameW / 2, pillY + pillH / 2 + 1);
+  ctx.fillText(opp.name, x0 + nameW + scoreW + nameW / 2, pillY + pillH / 2 + 1);
+  // Skor besar di tengah (di atas latar langit — tanpa panel).
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold 40px ${FONT}`;
+  ctx.fillText(`${userScore} - ${oppScore}`, x0 + nameW + scoreW / 2, pillY + 22);
+  // Menit berjalan di bawah skor.
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = `bold 17px ${FONT}`;
+  ctx.fillText(`menit ${matchMinute(state)}'`, x0 + nameW + scoreW / 2, pillY + 52);
 }
 
 function drawHud(ctx, state) {
@@ -766,123 +742,183 @@ function drawHud(ctx, state) {
   ctx.fillText('WASD gerak · X operan · Spasi tembak · P jeda', FIELD.width - 24, FIELD.height - 21);
 }
 
+// Confetti titik warna-warni (RESKIN referensi): titik-titik kecil tersebar
+// deterministik di area lapangan. Dipakai banner gol + layar full-time.
+const CONFETTI_DOTS = [];
+{
+  let seed = 424242;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const cols = ['#f87171', '#fbbf24', '#ffffff', '#60a5fa', '#34d399'];
+  for (let i = 0; i < 90; i++) {
+    CONFETTI_DOTS.push({ x: 60 + rnd() * 1160, y: 150 + rnd() * 380, r: 2.5 + rnd() * 3, c: cols[i % cols.length] });
+  }
+}
+
+function drawConfettiDots(ctx) {
+  for (const d of CONFETTI_DOTS) {
+    ctx.fillStyle = d.c;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Banner gol ala referensi: teks raksasa "GOOOL!" kuning + outline biru
+// gelap di tengah layar + nama pencetak di bawahnya + confetti titik.
 function drawGoalBanner(ctx, state) {
   if (state.goalBanner <= 0 || !state.goalTeam) return;
   const a = Math.min(1, state.goalBanner);
   ctx.save();
   ctx.globalAlpha = a;
-  // Lower-third modern: bilah bawah, bukan blok tengah layar.
-  const y = 566;
-  const x = 150;
-  const w = FIELD.width - 300;
-  const h = 62;
-  const grad = ctx.createLinearGradient(x, y, x + w, y);
-  grad.addColorStop(0, 'rgba(10,14,22,0.92)');
-  grad.addColorStop(1, 'rgba(30,41,59,0.92)');
-  ctx.fillStyle = grad;
-  roundRect(ctx, x, y, w, h, 8);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.gold;
-  ctx.fillRect(x, y, 8, h);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 40px ${FONT}`;
-  ctx.textAlign = 'left';
+  drawConfettiDots(ctx);
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('GOOOL!', x + 24, y + h / 2 + 1);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `bold 24px ${FONT}`;
-  // Banner gol menyebut NAMA pencetak (v3), bukan cuma nama tim.
-  const scorerText = state.goalScorer
-    ? `${state.goalScorer.toUpperCase()} mencetak gol!`
-    : `${state.goalTeam.name} mencetak gol!`;
-  ctx.fillText(scorerText, x + 190, y + h / 2 + 1);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 26px ${FONT}`;
-  ctx.textAlign = 'right';
-  const { userScore, oppScore } = userScorePair(state);
-  ctx.fillText(`${userScore} - ${oppScore}`, x + w - 24, y + h / 2 + 1);
-  ctx.restore();
-  // Kilau emas + glow di gawang (REVISI 8 Des 08:28 WIB, ganti confetti):
-  // HEMAT — hanya 12 kilau bintang 4-sisi, emas saja, di sekitar mulut
-  // gawang yang kebobolan + bola. Tanpa serpihan warna-warni di rumput.
-  if (state.goalTeam) {
-    const side = state.goalTeam === TEAM_HOME ? 1 : 0;
-    const dir = side === 0 ? -1 : 1;
-    const gx = side === 0 ? PITCH.x : PITCH.x + PITCH.w;
-    const bp = project(state.ball.x, state.ball.y);
-    const spots = [
-      [gx + dir * -10, GOAL.mouthTop - 30, 10],
-      [gx + dir * 8, GOAL.mouthTop + 10, 7],
-      [gx + dir * -60, GOAL.mouthTop + 40, 8],
-      [gx + dir * -30, GOAL.mouthBottom - 40, 10],
-      [gx + dir * 8, GOAL.mouthBottom - 10, 7],
-      [gx + dir * -10, GOAL.mouthBottom + 30, 10],
-      [gx + dir * -90, PITCH.y + PITCH.h / 2 - 60, 8],
-      [gx + dir * -90, PITCH.y + PITCH.h / 2 + 60, 8],
-      [gx + dir * -45, GOAL.mouthTop + 70, 7],
-      [gx + dir * -45, GOAL.mouthBottom - 70, 7],
-    ];
-    for (const [wx, wy, r] of spots) {
-      const p = project(wx, wy);
-      drawSparkle(ctx, p.x, p.y, r * p.s);
-    }
-    drawSparkle(ctx, bp.x - 22, bp.y - 18, 9 * bp.s);
-    drawSparkle(ctx, bp.x + 20, bp.y + 16, 7 * bp.s);
+  ctx.font = `bold 170px ${FONT}`;
+  ctx.lineWidth = 16;
+  ctx.strokeStyle = '#1e2a5a';
+  ctx.strokeText('GOOOL!', FIELD.width / 2, 320);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('GOOOL!', FIELD.width / 2, 320);
+  if (state.goalScorer) {
+    ctx.font = `bold 64px ${FONT}`;
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#1e2a5a';
+    ctx.strokeText(state.goalScorer.toUpperCase(), FIELD.width / 2, 440);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(state.goalScorer.toUpperCase(), FIELD.width / 2, 440);
   }
+  ctx.restore();
 }
 
-// Bintang 4-sisi emas + glow lembut (satu kilau perayaan gol).
-function drawSparkle(ctx, x, y, r) {
-  const g = ctx.createRadialGradient(x, y, 1, x, y, r * 2.2);
-  g.addColorStop(0, 'rgba(251,191,36,0.35)');
-  g.addColorStop(1, 'rgba(251,191,36,0)');
-  ctx.fillStyle = g;
+// ---- Perisai tim (RESKIN referensi Hadi) ----------------------------------
+// Perisai vector canvas: bingkai emas + wajah harimau (merah) / elang (biru)
+// sederhana seperti referensi. (cx, cy) = tengah perisai.
+function drawShield(ctx, cx, cy, w, h, team) {
+  const x0 = cx - w / 2, y0 = cy - h / 2;
+  const s = w / 100;
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 + w, y0);
+  ctx.lineTo(x0 + w, y0 + h * 0.52);
+  ctx.quadraticCurveTo(x0 + w, y0 + h * 0.82, cx, y0 + h);
+  ctx.quadraticCurveTo(x0, y0 + h * 0.82, x0, y0 + h * 0.52);
+  ctx.closePath();
+  ctx.fillStyle = team.colour;
   ctx.fill();
-  ctx.fillStyle = '#fbbf24';
-  ctx.beginPath();
-  ctx.moveTo(x, y - r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.quadraticCurveTo(x, y, x, y + r);
-  ctx.quadraticCurveTo(x, y, x - r, y);
-  ctx.quadraticCurveTo(x, y, x, y - r);
-  ctx.fill();
-  ctx.fillStyle = '#fef3c7';
-  ctx.beginPath();
-  ctx.moveTo(x, y - r * 0.35);
-  ctx.quadraticCurveTo(x, y, x + r * 0.35, y);
-  ctx.quadraticCurveTo(x, y, x, y + r * 0.35);
-  ctx.quadraticCurveTo(x, y, x - r * 0.35, y);
-  ctx.quadraticCurveTo(x, y, x, y - r * 0.35);
-  ctx.fill();
+  ctx.lineWidth = Math.max(3, w * 0.045);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.stroke();
+  ctx.clip();
+  if (team === TEAM_HOME) {
+    // HARIMAU: telinga kuning, garis dahi hitam, mata, hidung, kumis.
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx - 26 * s, y0 + 30 * s); ctx.lineTo(cx - 8 * s, y0 + 12 * s); ctx.lineTo(cx - 2 * s, y0 + 32 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + 26 * s, y0 + 30 * s); ctx.lineTo(cx + 8 * s, y0 + 12 * s); ctx.lineTo(cx + 2 * s, y0 + 32 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    for (const dx of [-14, 0, 14]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + (dx - 5) * s, y0 + 6 * s);
+      ctx.lineTo(cx + (dx + 5) * s, y0 + 6 * s);
+      ctx.lineTo(cx + dx * s, y0 + 26 * s);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(cx - 13 * s, y0 + 48 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 13 * s, y0 + 48 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath(); ctx.arc(cx - 13 * s, y0 + 48 * s, 3 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 13 * s, y0 + 48 * s, 3 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 8 * s, y0 + 66 * s); ctx.lineTo(cx + 8 * s, y0 + 66 * s); ctx.lineTo(cx, y0 + 78 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 2 * s;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + side * 20 * s, y0 + 62 * s); ctx.lineTo(cx + side * 38 * s, y0 + 56 * s);
+      ctx.moveTo(cx + side * 20 * s, y0 + 68 * s); ctx.lineTo(cx + side * 38 * s, y0 + 70 * s);
+      ctx.stroke();
+    }
+  } else {
+    // ELANG: burung putih — sayap membentang, kepala + paruh kuning.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(cx, y0 + 52 * s);
+    ctx.lineTo(cx - 40 * s, y0 + 22 * s);
+    ctx.lineTo(cx - 26 * s, y0 + 52 * s);
+    ctx.lineTo(cx - 34 * s, y0 + 58 * s);
+    ctx.lineTo(cx - 8 * s, y0 + 60 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx, y0 + 52 * s);
+    ctx.lineTo(cx + 40 * s, y0 + 22 * s);
+    ctx.lineTo(cx + 26 * s, y0 + 52 * s);
+    ctx.lineTo(cx + 34 * s, y0 + 58 * s);
+    ctx.lineTo(cx + 8 * s, y0 + 60 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 10 * s, y0 + 48 * s);
+    ctx.lineTo(cx + 10 * s, y0 + 48 * s);
+    ctx.lineTo(cx, y0 + 92 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, y0 + 34 * s, 9 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx - 3 * s, y0 + 36 * s);
+    ctx.lineTo(cx + 4 * s, y0 + 40 * s);
+    ctx.lineTo(cx - 3 * s, y0 + 42 * s);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
 }
 
+// ---- Layar judul (RESKIN referensi Hadi: ref-1) ---------------------------
+// Judul raksasa kuning + outline biru, subjudul, dua perisai tim + VS,
+// nama tim, tombol MAIN SEKARANG. Latar stadion malam sudah digambar di
+// belakang (dimainkan redup di bawah overlay).
 function drawTitle(ctx, state) {
-  ctx.fillStyle = 'rgba(8,12,20,0.72)';
+  ctx.fillStyle = 'rgba(8,12,20,0.55)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 76px ${FONT}`;
-  ctx.fillText('KAMPUNG DERBY', FIELD.width / 2, 210);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `28px ${FONT}`;
-  ctx.fillText('Harimau FC  vs  Elang FC  —  sepak bola 5 lawan 5', FIELD.width / 2, 262);
-  ctx.font = `20px ${FONT}`;
-  ctx.fillStyle = PALETTE.muted;
-  ctx.fillText('WASD / panah untuk bergerak  ·  X untuk operan  ·  Spasi / Z untuk tembak', FIELD.width / 2, 330);
-  ctx.fillText('P untuk jeda  ·  M untuk bisu', FIELD.width / 2, 360);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 26px ${FONT}`;
-  ctx.fillText('Tekan Enter untuk pilih tim', FIELD.width / 2, 420);
-  ctx.fillStyle = PALETTE.muted;
-  ctx.font = `16px ${FONT}`;
-  ctx.fillText('Pertandingan 2 menit. Menangkan derby kampung ini.', FIELD.width / 2, 462);
-  if (state.best > 0) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `18px ${FONT}`;
-    ctx.fillText(`Rekor kemenangan terbesar: ${state.best} gol`, FIELD.width / 2, 500);
-  }
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold 104px ${FONT}`;
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#1e2a5a';
+  ctx.strokeText('KAMPUNG DERBY', FIELD.width / 2, 150);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('KAMPUNG DERBY', FIELD.width / 2, 150);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold 32px ${FONT}`;
+  ctx.fillText('Laga malam di lapangan kampung', FIELD.width / 2, 238);
+  // Dua perisai + VS di tengah.
+  drawShield(ctx, 430, 400, 190, 220, TEAM_HOME);
+  drawShield(ctx, 850, 400, 190, 220, TEAM_AWAY);
+  ctx.font = `bold 84px ${FONT}`;
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#1e2a5a';
+  ctx.strokeText('VS', FIELD.width / 2, 400);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('VS', FIELD.width / 2, 400);
+  // Nama tim di bawah perisai.
+  ctx.font = `bold 42px ${FONT}`;
+  ctx.fillStyle = '#f87171';
+  ctx.fillText('HARIMAU (kamu)', 430, 560);
+  ctx.fillStyle = '#60a5fa';
+  ctx.fillText('ELANG', 850, 560);
+  // Tombol MAIN SEKARANG (kuning, seperti referensi).
+  ctx.fillStyle = '#facc15';
+  roundRect(ctx, 490, 610, 300, 66, 33);
+  ctx.fill();
+  ctx.fillStyle = '#1f2937';
+  ctx.font = `bold 34px ${FONT}`;
+  ctx.fillText('MAIN SEKARANG', FIELD.width / 2, 644);
 }
 
 // ---- Layar pilih tim (ala game PS) ----------------------------------------
@@ -892,16 +928,20 @@ function drawTeamSelect(ctx, state) {
   ctx.fillStyle = 'rgba(8,12,20,0.72)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.gold;
+  ctx.textBaseline = 'middle';
   ctx.font = `bold 54px ${FONT}`;
-  ctx.fillText('PILIH TIM', FIELD.width / 2, 82);
-  // Subjudul di atas latar gelap (tanpa ini teks menabrak spanduk tribun).
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#1e2a5a';
+  ctx.strokeText('PILIH TIM', FIELD.width / 2, 76);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('PILIH TIM', FIELD.width / 2, 76);
+  // Subjudul di atas latar gelap.
   ctx.fillStyle = 'rgba(10,14,22,0.85)';
-  roundRect(ctx, FIELD.width / 2 - 250, 94, 500, 32, 8);
+  roundRect(ctx, FIELD.width / 2 - 250, 98, 500, 32, 8);
   ctx.fill();
   ctx.fillStyle = PALETTE.text;
   ctx.font = `20px ${FONT}`;
-  ctx.fillText('Pilih tim yang kamu kendalikan di derby ini', FIELD.width / 2, 114);
+  ctx.fillText('Pilih tim yang kamu kendalikan di derby ini', FIELD.width / 2, 118);
   const teams = [TEAM_HOME, TEAM_AWAY];
   const roles = { 1: 'KIPER', 2: 'BEK', 3: 'BEK', 9: 'PENYERANG', 10: 'PENYERANG' };
   teams.forEach((team, i) => {
@@ -913,11 +953,12 @@ function drawTeamSelect(ctx, state) {
     ctx.lineWidth = selected ? 5 : 2;
     ctx.strokeStyle = selected ? PALETTE.gold : 'rgba(255,255,255,0.25)';
     ctx.stroke();
-    // Pita warna tim + nama.
+    // Pita warna tim + nama + perisai kecil di kiri pita.
     ctx.fillStyle = team.colour;
     roundRect(ctx, c.x, c.y, c.w, 70, 12);
     ctx.fill();
     ctx.fillRect(c.x, c.y + 58, c.w, 12);
+    drawShield(ctx, c.x + 44, c.y + 35, 46, 54, team);
     ctx.fillStyle = '#ffffff';
     ctx.font = `bold 34px ${FONT}`;
     ctx.textAlign = 'center';
@@ -979,16 +1020,23 @@ function drawFormationSelect(ctx, state) {
   ctx.fillStyle = 'rgba(8,12,20,0.72)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.gold;
+  ctx.textBaseline = 'middle';
   ctx.font = `bold 46px ${FONT}`;
-  ctx.fillText('FORMASI & PEMAIN', FIELD.width / 2, 66);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#1e2a5a';
+  ctx.strokeText('FORMASI & PEMAIN', FIELD.width / 2, 62);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('FORMASI & PEMAIN', FIELD.width / 2, 62);
   // Subjudul putih di atas latar gelap (merah tim menabrak spanduk merah).
   ctx.fillStyle = 'rgba(10,14,22,0.85)';
   roundRect(ctx, FIELD.width / 2 - 260, 78, 520, 32, 8);
   ctx.fill();
   ctx.fillStyle = PALETTE.text;
   ctx.font = `bold 22px ${FONT}`;
-  ctx.fillText(`${team.name} FC  —  susunan pemain & formasi`, FIELD.width / 2, 100);
+  const subText = `${team.name} FC  —  susunan pemain & formasi`;
+  ctx.fillText(subText, FIELD.width / 2, 100);
+  // Perisai kecil tim terpilih di kiri teks subjudul.
+  drawShield(ctx, FIELD.width / 2 - ctx.measureText(subText).width / 2 - 32, 100, 30, 34, team);
   // Panel diagram kiri.
   ctx.fillStyle = 'rgba(10,14,22,0.88)';
   roundRect(ctx, 60, 130, 560, 400, 12);
@@ -1103,16 +1151,6 @@ function drawPaused(ctx) {
   ctx.fillText('Tekan P untuk lanjut', FIELD.width / 2, 384);
 }
 
-function hexA(hex, alpha) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
-
-function formatElapsed(sec) {
-  const s = Math.max(0, Math.floor(sec));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 function manOfTheMatch(state) {
   // Pencetak gol terbanyak; seri -> pencetak pertama di daftar.
   const counts = new Map();
@@ -1127,63 +1165,91 @@ function manOfTheMatch(state) {
   return { name: best, goals: bestGoals, num: player ? player.num : null, team: player ? player.team : null };
 }
 
+// ---- Layar full-time (RESKIN referensi Hadi: ref-4) ------------------------
+// FULL TIME kuning + outline, kartu tim kiri-kanan dengan perisai + skor
+// tengah, "MENANG!", daftar pencetak gol per tim + menit, tabel statistik
+// tengah dengan bar dua warna, banner emas PEMAIN TERBAIK, confetti.
 function drawOver(ctx, state) {
-  ctx.fillStyle = 'rgba(8,12,20,0.78)';
+  // Latar stadion digambar di belakang; gelapkan.
+  ctx.fillStyle = 'rgba(8,12,20,0.72)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+  // Confetti kotak warna-warni (seperti referensi).
+  const sqCols = ['#f87171', '#fbbf24', '#ffffff', '#60a5fa', '#34d399'];
+  for (let i = 0; i < CONFETTI_DOTS.length; i++) {
+    const d = CONFETTI_DOTS[i];
+    ctx.fillStyle = sqCols[i % sqCols.length];
+    ctx.fillRect(d.x - 3, d.y - 3, 7, 7);
+  }
   const { user, opp, userScore, oppScore } = userScorePair(state);
   const hs = state.statsTeam.home;
   const as = state.statsTeam.away;
   const userStats = user === TEAM_HOME ? hs : as;
   const oppStats = user === TEAM_HOME ? as : hs;
-  // LAYOUT DIAGONAL ala siaran PS (8 Des 2026): trapesium warna tim
-  // (kiri = tim user, kanan = lawan) bertemu di garis miring tengah.
-  ctx.fillStyle = hexA(user.colour, 0.2);
-  ctx.beginPath();
-  ctx.moveTo(0, 0); ctx.lineTo(800, 0); ctx.lineTo(500, FIELD.height); ctx.lineTo(0, FIELD.height);
-  ctx.closePath(); ctx.fill();
-  ctx.fillStyle = hexA(opp.colour, 0.2);
-  ctx.beginPath();
-  ctx.moveTo(800, 0); ctx.lineTo(FIELD.width, 0); ctx.lineTo(FIELD.width, FIELD.height); ctx.lineTo(500, FIELD.height);
-  ctx.closePath(); ctx.fill();
-  // VIGNETTE: gradient gelap di pinggir, fokus ke tengah.
-  const vig = ctx.createRadialGradient(640, 360, 220, 640, 360, 720);
-  vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.5)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `italic bold 62px ${FONT}`;
-  ctx.fillText('FULL TIME', FIELD.width / 2, 112);
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `bold 44px ${FONT}`;
-  ctx.fillText(`${user.name}  ${userScore} - ${oppScore}  ${opp.name}`, FIELD.width / 2, 176);
   const winner = userScore > oppScore ? user : oppScore > userScore ? opp : null;
-  ctx.font = `bold 30px ${FONT}`;
-  ctx.fillStyle = winner ? winner.colour : PALETTE.muted;
-  ctx.fillText(winner ? `${winner.name} MENANG!` : 'HASIL IMBANG!', FIELD.width / 2, 218);
-  // Tabel statistik KEDUA TIM (bukan total gabungan): kolom tim yang dipilih
-  // di kiri, lawan di kanan — kedua tim kebaca jelas. Tabel pindah ke kiri
-  // supaya sepertiga kanan muat kartu Man of the Match.
-  ctx.fillStyle = 'rgba(10,14,22,0.96)';
-  roundRect(ctx, 90, 244, 550, 224, 10);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.font = `bold 17px ${FONT}`;
-  ctx.fillStyle = PALETTE.gold;
-  // Judul tabel rata kiri (tengah bertabrakan dengan kolom HAR).
-  ctx.textAlign = 'left';
-  ctx.fillText('STATISTIK', 122, 276);
   ctx.textAlign = 'center';
-  ctx.font = `bold 19px ${FONT}`;
-  ctx.fillStyle = user.colour;
-  ctx.fillText(user.short, 480, 276);
-  ctx.fillStyle = opp.colour;
-  ctx.fillText(opp.short, 580, 276);
-  // Penguasaan bola (8 Des 2026): persentase waktu tiap tim menguasai
-  // bola selama match; keduanya selalu berjumlah 100%.
+  ctx.textBaseline = 'middle';
+  // FULL TIME kuning + outline biru gelap.
+  ctx.font = `bold 64px ${FONT}`;
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#1e2a5a';
+  ctx.strokeText('FULL TIME', FIELD.width / 2, 62);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('FULL TIME', FIELD.width / 2, 62);
+  // Kartu tim: kiri (tim user) + tengah skor + kanan (lawan).
+  const cardY = 104, cardH = 118;
+  // Kartu kiri.
+  ctx.fillStyle = user.dark;
+  roundRect(ctx, 120, cardY, 440, cardH, 14);
+  ctx.fill();
+  drawShield(ctx, 196, cardY + cardH / 2, 84, 96, user);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold 40px ${FONT}`;
+  ctx.fillText(user.name, 400, cardY + 46);
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 20px ${FONT}`;
+  ctx.fillText(`${user.short} FC`, 400, cardY + 86);
+  // Kartu skor tengah (krem).
+  ctx.fillStyle = '#fef3c7';
+  roundRect(ctx, 575, cardY, 150, cardH, 14);
+  ctx.fill();
+  ctx.fillStyle = '#1e2a5a';
+  ctx.font = `bold 56px ${FONT}`;
+  ctx.fillText(`${userScore} - ${oppScore}`, 650, cardY + cardH / 2 + 2);
+  // Kartu kanan.
+  ctx.fillStyle = opp.dark;
+  roundRect(ctx, 740, cardY, 420, cardH, 14);
+  ctx.fill();
+  drawShield(ctx, 1084, cardY + cardH / 2, 84, 96, opp);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold 40px ${FONT}`;
+  ctx.fillText(opp.name, 880, cardY + 46);
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 20px ${FONT}`;
+  ctx.fillText(`${opp.short} FC`, 880, cardY + 86);
+  // Pemenang.
+  ctx.font = `bold 34px ${FONT}`;
+  ctx.fillStyle = winner ? winner.colour : PALETTE.muted;
+  ctx.fillText(winner ? `${winner.name} MENANG!` : 'HASIL IMBANG!', FIELD.width / 2, 262);
+  // Daftar PENCETAK GOL per tim + menit (dari goalEvents; menit = menit
+  // berjalan match 2:00: 0-60 dtk = menit 1', 60-120 dtk = menit 2').
+  const goalEvents = (state.goalEvents || []).slice().sort((a, b) => a.elapsed - b.elapsed);
+  const minuteOf = (ev) => Math.min(2, Math.floor(ev.elapsed / 60) + 1);
+  const homeGoals = goalEvents.filter((ev) => ev.team === TEAM_HOME);
+  const awayGoals = goalEvents.filter((ev) => ev.team === TEAM_AWAY);
+  ctx.font = `bold 20px ${FONT}`;
+  ctx.fillStyle = '#facc15';
+  ctx.textAlign = 'left';
+  ctx.fillText('PENCETAK GOL', 120, 300);
+  ctx.textAlign = 'right';
+  ctx.fillText('PENCETAK GOL', 1160, 300);
+  ctx.font = `bold 22px ${FONT}`;
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  homeGoals.forEach((ev, i) => ctx.fillText(`${ev.name} ${minuteOf(ev)}'`, 120, 332 + i * 30));
+  ctx.textAlign = 'right';
+  awayGoals.forEach((ev, i) => ctx.fillText(`${ev.name} ${minuteOf(ev)}'`, 1160, 332 + i * 30));
+  // Tabel statistik TENGAH: angka kiri-kanan, label di tengah, bar dua warna
+  // di bawah tiap baris (merah = tim user, biru = lawan).
   const possTotal = (userStats.possession || 0) + (oppStats.possession || 0);
   const userPoss = possTotal > 0 ? Math.round((100 * (userStats.possession || 0)) / possTotal) : 50;
   const oppPoss = 100 - userPoss;
@@ -1195,112 +1261,51 @@ function drawOver(ctx, state) {
     ['Tekel', userStats.tackles, oppStats.tackles, split(userStats.tackles, oppStats.tackles)],
     ['Penguasaan Bola', `${userPoss}%`, `${oppPoss}%`, userPoss / 100],
   ];
-  ctx.font = `19px ${FONT}`;
-  rows.forEach(([label, u, o, frac], i) => {
-    const y = 306 + i * 34;
-    ctx.fillStyle = PALETTE.muted;
-    ctx.textAlign = 'left';
-    ctx.fillText(label, 122, y);
-    ctx.fillStyle = PALETTE.text;
-    ctx.textAlign = 'center';
-    ctx.fillText(String(u), 480, y);
-    ctx.fillText(String(o), 580, y);
-    // STATS BAR dua warna di bawah angka: kiri = tim user, kanan = lawan,
-    // titik temu = persentase — dominasi kelihatan sekilas.
-    const barX = 122;
-    const barW = 486;
-    const barY = y + 9;
-    ctx.fillStyle = user.colour;
-    ctx.fillRect(barX, barY, barW * frac, 6);
-    ctx.fillStyle = opp.colour;
-    ctx.fillRect(barX + barW * frac, barY, barW * (1 - frac), 6);
-  });
-  // MAN OF THE MATCH: kartu spotlight kaca di sepertiga kanan layar.
-  // Kaca GELAP (bukan putih tipis): pemain di lapangan belakang tidak
-  // boleh menembus dan menumpuk dengan nama MOTM.
-  const motm = manOfTheMatch(state);
-  ctx.fillStyle = 'rgba(10,14,22,0.96)';
-  roundRect(ctx, 680, 244, 510, 224, 10);
+  const panelX = 300, panelY = 300, panelW = 680, rowH = 48;
+  const panelH = 24 + rows.length * rowH + 8;
+  ctx.fillStyle = 'rgba(20,28,64,0.96)';
+  roundRect(ctx, panelX, panelY, panelW, panelH, 12);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.gold;
-  ctx.fillRect(680, 244, 510, 4);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 19px ${FONT}`;
-  ctx.fillText('★ MAN OF THE MATCH', 935, 282);
+  rows.forEach(([label, u, o, frac], i) => {
+    const y = panelY + 30 + i * rowH;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold 24px ${FONT}`;
+    ctx.fillText(String(u), panelX + 24, y);
+    ctx.textAlign = 'right';
+    ctx.fillText(String(o), panelX + panelW - 24, y);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `bold 20px ${FONT}`;
+    ctx.fillText(label, panelX + panelW / 2, y);
+    // Bar dua warna di bawah angka.
+    const barX = panelX + 24;
+    const barW = panelW - 48;
+    const barY = y + 14;
+    ctx.fillStyle = user.colour;
+    ctx.fillRect(barX, barY, barW * frac, 7);
+    ctx.fillStyle = opp.colour;
+    ctx.fillRect(barX + barW * frac, barY, barW * (1 - frac), 7);
+  });
+  // Banner emas PEMAIN TERBAIK (perisai tim MOTM + nama + gol).
+  const motm = manOfTheMatch(state);
+  const bannerY = panelY + panelH + 22;
+  ctx.fillStyle = '#facc15';
+  roundRect(ctx, 360, bannerY, 560, 64, 14);
+  ctx.fill();
   if (motm && motm.team) {
-    ctx.beginPath();
-    ctx.arc(935, 348, 38, 0, Math.PI * 2);
-    ctx.fillStyle = motm.team.colour;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold 40px ${FONT}`;
-    ctx.fillText(String(motm.num), 935, 362);
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `bold 38px ${FONT}`;
-    ctx.fillText(motm.name, 935, 425);
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `17px ${FONT}`;
-    ctx.fillText(`${motm.goals} GOL • ${motm.team.name} FC`, 935, 452);
-  } else {
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `20px ${FONT}`;
-    ctx.fillText('Tidak ada pencetak gol', 935, 360);
+    drawShield(ctx, 408, bannerY + 32, 44, 50, motm.team);
+    ctx.fillStyle = '#1f2937';
+    ctx.textAlign = 'center';
+    ctx.font = `bold 17px ${FONT}`;
+    ctx.fillText('PEMAIN TERBAIK', 660, bannerY + 22);
+    ctx.font = `bold 26px ${FONT}`;
+    ctx.fillText(`${motm.name} #${motm.num} (${motm.goals} gol)`, 660, bannerY + 46);
   }
-  // GOAL TIMELINE: garis horizontal dengan ikon bola di menit gol.
-  const tlY = 540;
-  const tlX0 = 150;
-  const tlX1 = 1130;
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(tlX0, tlY);
-  ctx.lineTo(tlX1, tlY);
-  ctx.stroke();
-  ctx.font = `15px ${FONT}`;
-  ctx.fillStyle = PALETTE.muted;
-  ctx.textAlign = 'left';
-  ctx.fillText('0:00', tlX0, tlY + 26);
-  ctx.textAlign = 'right';
-  ctx.fillText('2:00', tlX1, tlY + 26);
-  ctx.textAlign = 'center';
-  const goalEvents = (state.goalEvents || []).slice().sort((a, b) => a.elapsed - b.elapsed);
-  for (const ev of goalEvents) {
-    const x = tlX0 + (Math.max(0, Math.min(MATCH_SECONDS, ev.elapsed)) / MATCH_SECONDS) * (tlX1 - tlX0);
-    ctx.beginPath();
-    ctx.arc(x, tlY, 8, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = ev.team ? ev.team.colour : PALETTE.text;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, tlY, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#111827';
-    ctx.fill();
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `bold 15px ${FONT}`;
-    ctx.fillText(formatElapsed(ev.elapsed), x, tlY - 14);
-    ctx.fillStyle = ev.team ? ev.team.colour : PALETTE.muted;
-    ctx.font = `16px ${FONT}`;
-    ctx.fillText(ev.name, x, tlY + 26);
-  }
-  ctx.textAlign = 'center';
-  if (state.scorers && state.scorers.length > 0) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `19px ${FONT}`;
-    const uniqueScorers = [...new Set(state.scorers)];
-    ctx.fillText(`Pencetak gol: ${uniqueScorers.join(', ')}`, FIELD.width / 2, 612);
-  }
-  ctx.fillStyle = PALETTE.gold;
+  ctx.fillStyle = '#facc15';
   ctx.font = `bold 24px ${FONT}`;
-  ctx.fillText('Tekan Enter untuk main lagi', FIELD.width / 2, 652);
+  ctx.textAlign = 'center';
+  ctx.fillText('Tekan Enter atau ketuk layar untuk main lagi', FIELD.width / 2, 676);
 }
 
 export function createRenderer(canvas) {
@@ -1309,19 +1314,17 @@ export function createRenderer(canvas) {
     ctx.clearRect(0, 0, FIELD.width, FIELD.height);
     drawSkyAndStands(ctx, state, t);
     drawPitch(ctx);
-    drawGoalBack(ctx, 0);
-    drawGoalBack(ctx, 1);
+    drawLightBeams(ctx);
     const items = [...state.players.map((p) => ({ y: p.y, kind: 'p', p })), { y: state.ball.y, kind: 'b' }];
     items.sort((a, b) => a.y - b.y);
     for (const it of items) {
       if (it.kind === 'p') drawPlayer(ctx, it.p, t);
       else drawBall(ctx, state.ball);
     }
-    drawGoalFront(ctx, 0);
-    drawGoalFront(ctx, 1);
+    drawGoal(ctx, 0);
+    drawGoal(ctx, 1);
     drawScoreBug(ctx, state);
     if (state.screen === SCREEN_PLAY) {
-      drawNameplate(ctx, state);
       drawHud(ctx, state);
     }
     drawGoalBanner(ctx, state);
