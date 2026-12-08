@@ -1,7 +1,7 @@
 // Kampung Derby simulation: 5v5 top-down soccer on a fixed pitch.
 // Harimau (red) defends the left goal and attacks right; Elang (blue) the
 // reverse. One match lasts MATCH_SECONDS; the clock only runs in play.
-import { AI, BALL, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { AI, BALL, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
 
 export const EVENT_GOAL = 'goal';
 export const EVENT_OVER = 'over';
@@ -11,17 +11,54 @@ const LEFT_GOAL_X = PITCH.x;
 const RIGHT_GOAL_X = PITCH.x + PITCH.w;
 const CROSSBAR = 26;
 
-function formation(team) {
+// Susunan posisi per formasi (8 Des 2026 — menu formasi ala PS).
+// 'attacking' = arah serang tim (+1 Harimau ke kanan, -1 Elang ke kiri);
+// gx = garis gawang sendiri. Peran menentukan perilaku AI: DF bertahan di
+// kandang, FW maju saat tim menguasai bola, MF netral (dukungan).
+const FORMATION_SPOTS = {
+  balanced: (attacking, gx) => [
+    { role: 'GK', num: 1, x: gx, y: CENTRE.y },
+    { role: 'DF', num: 2, x: CENTRE.x - attacking * 260, y: CENTRE.y - 150 },
+    { role: 'DF', num: 3, x: CENTRE.x - attacking * 260, y: CENTRE.y + 150 },
+    { role: 'FW', num: 9, x: CENTRE.x + attacking * 120, y: CENTRE.y - 90 },
+    { role: 'FW', num: 10, x: CENTRE.x + attacking * 120, y: CENTRE.y + 90 },
+  ],
+  diamond: (attacking, gx) => [
+    { role: 'GK', num: 1, x: gx, y: CENTRE.y },
+    { role: 'DF', num: 2, x: CENTRE.x - attacking * 320, y: CENTRE.y },
+    { role: 'MF', num: 3, x: CENTRE.x - attacking * 100, y: CENTRE.y - 170 },
+    { role: 'MF', num: 9, x: CENTRE.x - attacking * 100, y: CENTRE.y + 170 },
+    { role: 'FW', num: 10, x: CENTRE.x + attacking * 180, y: CENTRE.y },
+  ],
+  attack: (attacking, gx) => [
+    { role: 'GK', num: 1, x: gx, y: CENTRE.y },
+    { role: 'DF', num: 2, x: CENTRE.x - attacking * 300, y: CENTRE.y },
+    { role: 'FW', num: 3, x: CENTRE.x + attacking * 60, y: CENTRE.y - 180 },
+    { role: 'FW', num: 9, x: CENTRE.x + attacking * 150, y: CENTRE.y },
+    { role: 'FW', num: 10, x: CENTRE.x + attacking * 60, y: CENTRE.y + 180 },
+  ],
+  defend: (attacking, gx) => [
+    { role: 'GK', num: 1, x: gx, y: CENTRE.y },
+    { role: 'DF', num: 2, x: CENTRE.x - attacking * 280, y: CENTRE.y - 170 },
+    { role: 'DF', num: 3, x: CENTRE.x - attacking * 320, y: CENTRE.y },
+    { role: 'DF', num: 9, x: CENTRE.x - attacking * 280, y: CENTRE.y + 170 },
+    { role: 'FW', num: 10, x: CENTRE.x + attacking * 150, y: CENTRE.y },
+  ],
+};
+
+export function formationSpots(team, formId) {
   const attacking = team === TEAM_HOME ? 1 : -1;
   const gx = team === TEAM_HOME ? LEFT_GOAL_X + 30 : RIGHT_GOAL_X - 30;
+  return (FORMATION_SPOTS[formId] ?? FORMATION_SPOTS.balanced)(attacking, gx);
+}
+
+function formation(team, formId) {
   const names = NAMES[team.key];
-  return [
-    { role: 'GK', num: 1, name: names[1], x: gx, y: CENTRE.y },
-    { role: 'DF', num: 2, name: names[2], x: CENTRE.x - attacking * 260, y: CENTRE.y - 150 },
-    { role: 'DF', num: 3, name: names[3], x: CENTRE.x - attacking * 260, y: CENTRE.y + 150 },
-    { role: 'FW', num: 9, name: names[9], x: CENTRE.x + attacking * 120, y: CENTRE.y - 90 },
-    { role: 'FW', num: 10, name: names[10], x: CENTRE.x + attacking * 120, y: CENTRE.y + 90 },
-  ];
+  return formationSpots(team, formId).map((s) => ({ ...s, name: names[s.num] }));
+}
+
+export function formationById(id) {
+  return FORMATIONS.find((f) => f.id === id) ?? FORMATIONS[0];
 }
 
 function makePlayer(team, spot) {
@@ -36,8 +73,14 @@ function makePlayer(team, spot) {
 
 function resetPositions(state, kickoffTeam) {
   for (const p of state.players) {
-    const spots = formation(p.team);
-    const spot = spots.find((s) => s.role === p.role && s.num === p.num);
+    // Formasi PER TIM: tim yang dipilih pakai formasi pilihan pemain, lawan
+    // selalu 2-2 Seimbang. Cocokkan berdasarkan NOMOR (bukan peran), karena
+    // formasi bisa mengubah peran seorang pemain (mis. Joko DF -> FW di
+    // 1-3 Menyerang) — peran diambil dari formasi yang aktif.
+    const formId = state.formations[p.team.key];
+    const spots = formation(p.team, formId);
+    const spot = spots.find((s) => s.num === p.num);
+    p.role = spot.role;
     p.x = spot.x; p.y = spot.y; p.homeX = spot.x; p.homeY = spot.y;
     p.vx = 0; p.vy = 0; p.tackleCd = 0; p.shootCd = 0; p.passCd = 0; p.celebrate = false; p.lying = false;
     p.stamina = STAMINA.max; p.exhausted = false;
@@ -61,7 +104,7 @@ function resetPositions(state, kickoffTeam) {
 export function createWorld(random) {
   const players = [];
   for (const team of [TEAM_HOME, TEAM_AWAY]) {
-    for (const spot of formation(team)) players.push(makePlayer(team, spot));
+    for (const spot of formation(team, 'balanced')) players.push(makePlayer(team, spot));
   }
   const state = {
     screen: 'title',
@@ -78,13 +121,30 @@ export function createWorld(random) {
     confetti: [],
     crowd: 0.25,
     stats: { passes: 0, shots: 0, tackles: 0, goals: 0 },
+    // Statistik PER TIM (8 Des 2026 — layar full-time): supaya kedua tim
+    // kebaca di statistik akhir, bukan cuma total gabungan.
+    statsTeam: {
+      home: { passes: 0, shots: 0, tackles: 0, goals: 0 },
+      away: { passes: 0, shots: 0, tackles: 0, goals: 0 },
+    },
     events: [],
     random,
     muted: false,
     best: 0,
+    // Pilihan pemain (layar pilih tim + formasi, ala game PS):
+    // userTeam = tim yang dikendalikan; formations per tim (lawan selalu
+    // 'balanced'); selectTeam/selectFormation = indeks pilihan di layar.
+    userTeam: TEAM_HOME,
+    formations: { home: 'balanced', away: 'balanced' },
+    selectTeam: 0,
+    selectFormation: 0,
   };
   resetPositions(state, TEAM_HOME);
   return state;
+}
+
+export function teamStats(state, team) {
+  return state.statsTeam[team.key];
 }
 
 function clampToPitch(p) {
@@ -158,6 +218,7 @@ export function passBall(state) {
   state.ball.passer = carrier;
   state.ball.lastTouch = carrier.team;
   state.stats.passes += 1;
+  teamStats(state, carrier.team).passes += 1;
   return true;
 }
 
@@ -181,6 +242,7 @@ export function shootBall(state) {
   state.ball.lastTouch = carrier.team;
   state.ball.gkError = state.random ? state.random.range(-30, 30) : 0;
   state.stats.shots += 1;
+  teamStats(state, carrier.team).shots += 1;
   return true;
 }
 
@@ -188,6 +250,7 @@ function awardGoal(state, team) {
   if (team === TEAM_HOME) state.score.home += 1;
   else state.score.away += 1;
   state.stats.goals += 1;
+  teamStats(state, team).goals += 1;
   state.goalTeam = team;
   // Nama pencetak gol dari penembak terakhir (jatuh kembali ke nama tim
   // bila tidak ada — banner tidak pernah kosong).
@@ -231,7 +294,7 @@ function goalKick(state, defendingTeam) {
   state.ball.trail = [];
   state.ball.lastTouch = defendingTeam;
   keeper.receiveCd = 0.25;
-  if (defendingTeam === TEAM_HOME) setControlled(state, keeper);
+  if (defendingTeam === state.userTeam) setControlled(state, keeper);
 }
 
 function updateBall(state, dt) {
@@ -279,7 +342,7 @@ function updateBall(state, dt) {
         b.vx = 0; b.vy = 0; b.vz = 0; b.z = 0;
         b.lastTouch = p.team;
         p.receiveCd = 0.25;
-        if (p.team === TEAM_HOME) setControlled(state, p);
+        if (p.team === state.userTeam) setControlled(state, p);
         return;
       }
     }
@@ -311,7 +374,7 @@ function updateBall(state, dt) {
         b.vx = 0; b.vy = 0; b.vz = 0; b.z = 0;
         b.lastTouch = p.team;
         p.receiveCd = 0.25;
-        if (p.team === TEAM_HOME) setControlled(state, p);
+        if (p.team === state.userTeam) setControlled(state, p);
         break;
       }
     }
@@ -351,8 +414,6 @@ function steer(p, tx, ty, maxSpeed, dt) {
 
 function updateAi(state, dt) {
   const b = state.ball;
-  const homeHas = b.owner && b.owner.team === TEAM_HOME;
-  const awayHas = b.owner && b.owner.team === TEAM_AWAY;
   for (const p of state.players) {
     if (p.controlled) continue;
     const ownGoalX = p.team === TEAM_HOME ? LEFT_GOAL_X : RIGHT_GOAL_X;
@@ -402,7 +463,8 @@ function updateAi(state, dt) {
         p.tackleCd = PLAYER.tackleCooldown;
         p.receiveCd = 0.25;
         state.stats.tackles += 1;
-        if (p.team === TEAM_HOME) setControlled(state, p);
+        teamStats(state, p.team).tackles += 1;
+        if (p.team === state.userTeam) setControlled(state, p);
       }
       continue;
     }
@@ -414,10 +476,8 @@ function updateAi(state, dt) {
     if (b.owner && b.owner.team !== p.team && presser === p) {
       // Press the carrier.
       tx = b.x; ty = b.y; speed = AI.pressSpeed;
-    } else if (homeHas && p.team === TEAM_HOME && p.role === 'FW') {
-      tx = p.homeX + shift + attackDir * 90;
-      ty = p.homeY + (b.y - CENTRE.y) * 0.3;
-    } else if (awayHas && p.team === TEAM_AWAY && p.role === 'FW') {
+    } else if (b.owner && b.owner.team === p.team && p.role === 'FW') {
+      // Penyerang tim yang menguasai bola maju mencari ruang.
       tx = p.homeX + shift + attackDir * 90;
       ty = p.homeY + (b.y - CENTRE.y) * 0.3;
     } else if (!b.owner && nearestFreeToBall(state, p.team) === p) {
@@ -434,7 +494,8 @@ function updateAi(state, dt) {
       p.tackleCd = PLAYER.tackleCooldown;
       p.receiveCd = 0.25;
       state.stats.tackles += 1;
-      if (p.team === TEAM_HOME) setControlled(state, p);
+      teamStats(state, p.team).tackles += 1;
+      if (p.team === state.userTeam) setControlled(state, p);
     }
   }
 }
@@ -467,10 +528,11 @@ function updateControlled(state, input, dt) {
     p.tackleCd = PLAYER.tackleCooldown;
     p.receiveCd = 0.25;
     state.stats.tackles += 1;
+    teamStats(state, p.team).tackles += 1;
   }
-  // Switch control to the home player nearest a loose ball.
-  if (!state.ball.owner || state.ball.owner.team !== TEAM_HOME) {
-    const near = nearestToBall(state, TEAM_HOME);
+  // Switch control to the USER team's player nearest a loose ball.
+  if (!state.ball.owner || state.ball.owner.team !== state.userTeam) {
+    const near = nearestToBall(state, state.userTeam);
     if (near && near !== p) setControlled(state, near);
   }
 }
@@ -532,11 +594,18 @@ export function startMatch(state) {
   state.stats.shots = 0;
   state.stats.tackles = 0;
   state.stats.goals = 0;
+  for (const k of ['home', 'away']) {
+    state.statsTeam[k].passes = 0;
+    state.statsTeam[k].shots = 0;
+    state.statsTeam[k].tackles = 0;
+    state.statsTeam[k].goals = 0;
+  }
   state.goalBanner = 0;
   state.goalScorer = null;
   state.scorers = [];
   state.celebrate = 0;
   state.confetti = [];
   state.crowd = 0.25;
-  resetPositions(state, TEAM_HOME);
+  // Kick-off oleh tim yang dipilih pemain.
+  resetPositions(state, state.userTeam);
 }

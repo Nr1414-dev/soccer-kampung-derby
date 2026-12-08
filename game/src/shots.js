@@ -1,8 +1,13 @@
 // Screenshot staging: each shot sets the world to one exact, deterministic
 // scene, so the screenshots are real renders of this game's own code.
-// Shots: match (cover), kickoff, goal, fulltime.
+// Shots (8 Des 2026, revisi Hadi — masing-masing tampil SATU hal):
+// 1-match = di lapangan aja (main biasa, TANPA momen gol), 2-select = layar
+// pilih tim, 3-formation = layar formasi + susunan pemain, 4-fulltime =
+// statistik kedua tim. Staging 'goal' lama (momen gol Fajar) tetap ada di
+// kode sebagai bukti fitur gol (banner, kiper berlutut, tribun bersorak),
+// hanya tidak dipakai di set screenshot.
 import { PITCH, TEAM_AWAY, TEAM_HOME } from './config.js';
-import { SCREEN_OVER, SCREEN_PLAY } from './render.js';
+import { SCREEN_OVER, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM } from './render.js';
 
 const CENTRE = { x: PITCH.x + PITCH.w / 2, y: PITCH.y + PITCH.h / 2 };
 
@@ -35,6 +40,12 @@ function stageCommon(state, home, away, clock) {
   state.stats.shots = 2;
   state.stats.tackles = 4;
   state.stats.goals = home + away;
+  // Statistik per tim (default seimbang; full-time menimpanya dengan angka
+  // akhir yang realistis).
+  state.statsTeam = {
+    home: { passes: 3, shots: 2, tackles: 4, goals: home },
+    away: { passes: 2, shots: 1, tackles: 3, goals: away },
+  };
   for (const p of state.players) p.controlled = false;
   state.ball.owner = null;
   state.ball.receiver = null;
@@ -44,6 +55,57 @@ function stageCommon(state, home, away, clock) {
 }
 
 export function stageShot(name, state) {
+  if (name === 'select') {
+    // SHOT 2 — LAYAR PEMILIHAN TIM SAJA: kartu Harimau vs Elang, Harimau
+    // terpilih (default), tanpa formasi di layar ini.
+    stageCommon(state, 0, 0, 120);
+    state.userTeam = TEAM_HOME;
+    state.selectTeam = 0;
+    state.selectFormation = 0;
+    state.screen = SCREEN_SELECT_TEAM;
+    return { screen: SCREEN_SELECT_TEAM, best: state.best };
+  }
+  if (name === 'formation') {
+    // SHOT 3 — LAYAR FORMASI + SUSUNAN PEMAIN: tim terpilih Harimau,
+    // formasi 2-2 Seimbang terpilih, diagram + 4 pilihan formasi.
+    stageCommon(state, 0, 0, 120);
+    state.userTeam = TEAM_HOME;
+    state.selectTeam = 0;
+    state.selectFormation = 0;
+    state.formations = { home: 'balanced', away: 'balanced' };
+    state.screen = SCREEN_SELECT_FORMATION;
+    return { screen: SCREEN_SELECT_FORMATION, best: state.best };
+  }
+  if (name === 'match') {
+    // SHOT 1 (REVISI Hadi 8 Des 13:37 WIB) — DI LAPANGAN AJA: permainan
+    // biasa yang sedang berjalan, TANPA banner GOOOL, TANPA selebrasi,
+    // TANPA kiper berlutut. Skor 0-0 jam 01:45, bola di kaki Budi di tengah
+    // lapangan, kedua kiper berdiri normal di gawang. Bar stamina HARUS
+    // kelihatan di bawah nama (Budi 58 + Fajar 62 sebagian berkurang).
+    stageCommon(state, 0, 0, 105);
+    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0, 92);
+    setPlayer(state, TEAM_HOME, 2, 430, 270, 1, 0, 86);
+    setPlayer(state, TEAM_HOME, 3, 450, 510, 1, 0, 88);
+    setPlayer(state, TEAM_HOME, 9, 700, 290, 1, -0.2, 74);
+    const carrier = setPlayer(state, TEAM_HOME, 10, 640, 420, 1, 0, 58);
+    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0, 90);
+    setPlayer(state, TEAM_AWAY, 2, 870, 280, -1, 0, 84);
+    setPlayer(state, TEAM_AWAY, 3, 860, 510, -1, 0, 80);
+    setPlayer(state, TEAM_AWAY, 9, 570, 320, -1, 0.2, 62);
+    setPlayer(state, TEAM_AWAY, 10, 600, 470, -1, 0, 78);
+    // Bola di kaki Budi (bukan di gawang, bukan tendangan bebas).
+    state.ball.x = 668; state.ball.y = 420; state.ball.z = 0;
+    state.ball.vx = 0; state.ball.vy = 0; state.ball.vz = 0;
+    state.ball.trail = [];
+    state.ball.owner = carrier;
+    state.controlled = carrier; carrier.controlled = true;
+    state.stats.passes = 5; state.stats.shots = 2; state.stats.tackles = 3;
+    state.statsTeam = {
+      home: { passes: 5, shots: 2, tackles: 3, goals: 0 },
+      away: { passes: 4, shots: 1, tackles: 2, goals: 0 },
+    };
+    return { screen: SCREEN_PLAY, best: state.best };
+  }
   if (name === 'kickoff') {
     stageCommon(state, 0, 0, 120);
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0);
@@ -60,41 +122,6 @@ export function stageShot(name, state) {
     state.ball.vx = 0; state.ball.vy = 0;
     state.ball.owner = kicker;
     state.controlled = kicker; kicker.controlled = true;
-    return { screen: SCREEN_PLAY, best: state.best };
-  }
-  if (name === 'match') {
-    // COVER: momen gol Harimau yang di-freeze — banner GOOOL!, kilau emas,
-    // bola di dalam gawang, pencetak gol tangan ke atas, kiper berlutut.
-    stageCommon(state, 1, 0, 83);
-    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y + 20, 1, 0, 92);
-    setPlayer(state, TEAM_HOME, 2, 700, 260, 1, 0, 90);
-    setPlayer(state, TEAM_HOME, 3, 640, 520, 1, 0, 84);
-    setPlayer(state, TEAM_HOME, 9, 980, 250, 1, -0.2, 74);
-    const hero = setPlayer(state, TEAM_HOME, 10, 1100, 400, -1, -0.3, 58);
-    hero.celebrate = true;
-    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 70, CENTRE.y + 40, -1, 0, 66).lying = true;
-    setPlayer(state, TEAM_AWAY, 2, 900, 300, -1, 0.3, 80);
-    setPlayer(state, TEAM_AWAY, 3, 830, 520, -1, -0.2, 88);
-    setPlayer(state, TEAM_AWAY, 9, 620, 300, -1, 0.2, 78);
-    setPlayer(state, TEAM_AWAY, 10, 560, 470, -1, 0, 86);
-    // Bola di dalam gawang kanan, baru saja melewati garis.
-    state.ball.x = PITCH.x + PITCH.w - 16; state.ball.y = CENTRE.y - 12; state.ball.z = 0;
-    state.ball.vx = 90; state.ball.vy = -30; state.ball.vz = 0;
-    state.ball.trail = [
-      { x: 1060, y: 380 }, { x: 1090, y: 372 }, { x: 1118, y: 362 },
-      { x: 1140, y: 354 }, { x: 1158, y: 350 },
-    ];
-    state.goalTeam = TEAM_HOME;
-    state.goalBanner = 2.2;
-    state.goalScorer = 'Budi';
-    state.scorers = ['Budi'];
-    state.crowd = 1;
-    // REVISI 8 Des 08:28 WIB (Hadi + BRUTUS): confetti kotak warna-warni
-    // DIHAPUS — terlihat seperti sampah di rumput. Diganti kilau emas +
-    // glow di gawang (digambar di drawGoalBanner, render.js).
-    state.confetti = [];
-    state.controlled = hero; hero.controlled = true;
-    state.stats.passes = 7; state.stats.shots = 3; state.stats.tackles = 5;
     return { screen: SCREEN_PLAY, best: state.best };
   }
   if (name === 'goal') {
@@ -144,6 +171,12 @@ export function stageShot(name, state) {
     state.ball.x = CENTRE.x; state.ball.y = CENTRE.y;
     state.ball.vx = 0; state.ball.vy = 0;
     state.stats.passes = 14; state.stats.shots = 8; state.stats.tackles = 11;
+    // Statistik PER TIM (final): Harimau 2 gol, Elang 1 gol — kedua tim
+    // kebaca di tabel statistik layar full-time.
+    state.statsTeam = {
+      home: { passes: 14, shots: 8, tackles: 11, goals: 2 },
+      away: { passes: 11, shots: 6, tackles: 8, goals: 1 },
+    };
     return { screen: SCREEN_OVER, best: state.best };
   }
   return { screen: state.screen, best: state.best };

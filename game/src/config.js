@@ -80,5 +80,15 @@ export const PALETTE = {
   shadow: 'rgba(0,0,0,0.35)',
 };
 
+// FORMASI 5v5 (8 Des 2026 — Hadi: menu formasi ala game PS). Satu kiper +
+// 4 pemain lapangan. 'spots' di world.js menentukan posisi awal + peran AI
+// (bek lebih bertahan, penyerang lebih maju).
+export const FORMATIONS = [
+  { id: 'balanced', name: '2-2 SEIMBANG', style: 'Seimbang', desc: '2 bek · 2 penyerang — main aman di semua lini' },
+  { id: 'diamond', name: '1-2-1 DIAMOND', style: 'Kontrol tengah', desc: '1 bek · 2 gelandang · 1 striker' },
+  { id: 'attack', name: '1-3 MENYERANG', style: 'Serang habis-habisan', desc: '1 bek · 3 penyerang — gol atau gol' },
+  { id: 'defend', name: '3-1 BERTAHAN', style: 'Parkir bus', desc: '3 bek · 1 striker — sulit ditembus' },
+];
+
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 export const BEST_KEY = 'kampung-derby.best';

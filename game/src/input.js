@@ -19,6 +19,10 @@ const KEYMAP = {
 export function createInput(canvas) {
   const held = new Set();
   const pressed = new Set();
+  // Posisi klik terakhir dalam koordinat logis 1280x720 (untuk layar pilih
+  // tim/formasi: klik kartu = pilih, klik tombol = lanjut/mulai). Disimpan
+  // sekali per frame, dikosongkan di endFrame.
+  let pointer = null;
   function onKeyDown(event) {
     const action = KEYMAP[event.code];
     if (!action) return;
@@ -30,8 +34,15 @@ export function createInput(canvas) {
     const action = KEYMAP[event.code];
     if (action) held.delete(action);
   }
-  function onPointerDown() {
+  function onPointerDown(event) {
     pressed.add('confirm');
+    const r = canvas.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      pointer = {
+        x: (event.clientX - r.left) * (1280 / r.width),
+        y: (event.clientY - r.top) * (720 / r.height),
+      };
+    }
   }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -52,8 +63,13 @@ export function createInput(canvas) {
     wasPressed(action) {
       return pressed.has(action);
     },
+    // Klik mouse/sentuh frame ini (null bila tidak ada): {x, y} logis.
+    pointer() {
+      return pointer;
+    },
     endFrame() {
       pressed.clear();
+      pointer = null;
     },
   };
 }

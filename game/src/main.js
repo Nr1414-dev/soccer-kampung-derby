@@ -1,16 +1,16 @@
 // Boot and the one loop: input is read every frame, the world advances in
 // fixed 1/60 s steps (several in a slow frame, none in a fast one), and the
-// renderer paints what is there. The game moves between four screens:
-// title, play, paused and full time.
+// renderer paints what is there. The game moves between six screens:
+// title, select-team, select-formation, play, paused and full time.
 //
-// ?seed=N fixes the random pattern. ?shot=match|kickoff|goal|fulltime (with
-// &seed=N) stages that scene instead of running the loop, paints it twice
-// and sets window.__shotReady for a screenshot.
-import { BEST_KEY, FIELD, STEP } from './config.js';
+// ?seed=N fixes the random pattern. ?shot=match|select|formation|fulltime
+// (with &seed=N) stages that scene instead of running the loop, paints it
+// twice and sets window.__shotReady for a screenshot.
+import { BEST_KEY, FIELD, FORMATIONS, STEP, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, passBall, shootBall, startMatch, updateWorld, EVENT_OVER } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PASS, ACTION_PAUSE, ACTION_SHOOT, createInput } from './input.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM, SCREEN_TITLE, SELECT_LAYOUT } from './render.js';
 import { stageShot } from './shots.js';
 import { createSound } from './sound.js';
 
@@ -57,6 +57,16 @@ function runShot(name) {
   return scene;
 }
 
+function inRect(p, r) {
+  return p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+}
+
+function teamNames(state) {
+  const user = state.userTeam;
+  const opp = user === TEAM_HOME ? TEAM_AWAY : TEAM_HOME;
+  return { user, opp };
+}
+
 function setStatus(text) {
   status.textContent = text;
 }
@@ -94,19 +104,68 @@ if (shot) {
     if (state.screen === SCREEN_TITLE) {
       if (input.wasPressed(ACTION_CONFIRM)) {
         sound.unlock();
+        state.screen = SCREEN_SELECT_TEAM;
+        setStatus('Pilih tim.');
+      }
+    } else if (state.screen === SCREEN_SELECT_TEAM) {
+      // Kiri/kanan (atau klik kartu) pilih tim; Enter / LANJUT ke formasi.
+      if (input.wasPressed('left') || input.wasPressed('right')) {
+        state.selectTeam = 1 - state.selectTeam;
+        state.userTeam = state.selectTeam === 0 ? TEAM_HOME : TEAM_AWAY;
+        sound.unlock();
+      }
+      const ptr = input.pointer();
+      if (ptr) {
+        const hit = SELECT_LAYOUT.teamCards.findIndex((c) => inRect(ptr, c));
+        if (hit >= 0) {
+          state.selectTeam = hit;
+          state.userTeam = hit === 0 ? TEAM_HOME : TEAM_AWAY;
+          sound.unlock();
+        } else if (inRect(ptr, SELECT_LAYOUT.nextBtn)) {
+          state.screen = SCREEN_SELECT_FORMATION;
+          setStatus('Pilih formasi.');
+        }
+      } else if (input.wasPressed(ACTION_CONFIRM)) {
+        state.screen = SCREEN_SELECT_FORMATION;
+        setStatus('Pilih formasi.');
+      }
+    } else if (state.screen === SCREEN_SELECT_FORMATION) {
+      // Atas/bawah (atau klik kartu) pilih formasi; Enter / MULAI kick-off.
+      const pickForm = (i) => {
+        state.selectFormation = i;
+        state.formations[state.userTeam.key] = FORMATIONS[i].id;
+        sound.unlock();
+      };
+      if (input.wasPressed('up')) pickForm((state.selectFormation + FORMATIONS.length - 1) % FORMATIONS.length);
+      if (input.wasPressed('down')) pickForm((state.selectFormation + 1) % FORMATIONS.length);
+      const ptr = input.pointer();
+      if (ptr) {
+        const hit = SELECT_LAYOUT.formationCards.findIndex((c) => inRect(ptr, c));
+        if (hit >= 0) {
+          pickForm(hit);
+        } else if (inRect(ptr, SELECT_LAYOUT.startBtn)) {
+          sound.unlock();
+          sound.whistle(false);
+          startMatch(state);
+          const { user, opp } = teamNames(state);
+          setStatus(`Pertandingan dimulai: ${user.name} melawan ${opp.name}.`);
+        }
+      } else if (input.wasPressed(ACTION_CONFIRM)) {
+        sound.unlock();
         sound.whistle(false);
         startMatch(state);
-        setStatus('Pertandingan dimulai: Harimau melawan Elang.');
+        const { user, opp } = teamNames(state);
+        setStatus(`Pertandingan dimulai: ${user.name} melawan ${opp.name}.`);
       }
     } else if (state.screen === SCREEN_PLAY) {
       if (input.wasPressed(ACTION_PAUSE)) {
         state.screen = SCREEN_PAUSED;
         setStatus('Jeda.');
       } else {
-        if (input.wasPressed(ACTION_PASS) && state.ball.owner && state.ball.owner.team.name === 'HARIMAU') {
+        if (input.wasPressed(ACTION_PASS) && state.ball.owner && state.ball.owner.team === state.userTeam) {
           if (passBall(state)) sound.pass();
         }
-        if (input.wasPressed(ACTION_SHOOT) && state.ball.owner && state.ball.owner.team.name === 'HARIMAU') {
+        if (input.wasPressed(ACTION_SHOOT) && state.ball.owner && state.ball.owner.team === state.userTeam) {
           if (shootBall(state)) sound.kick(0.7);
         }
         let acc = elapsed;
@@ -121,7 +180,10 @@ if (shot) {
             state.best = margin;
             saveBest(margin);
           }
-          setStatus(`Full time: Harimau ${state.score.home}, Elang ${state.score.away}.`);
+          const { user, opp } = teamNames(state);
+          const userScore = user === TEAM_HOME ? state.score.home : state.score.away;
+          const oppScore = user === TEAM_HOME ? state.score.away : state.score.home;
+          setStatus(`Full time: ${user.name} ${userScore}, ${opp.name} ${oppScore}.`);
         } else if (state.goalBanner > 0) {
           setStatus(`Gol! ${state.score.home} - ${state.score.away}.`);
         }
@@ -135,7 +197,8 @@ if (shot) {
     } else if (state.screen === SCREEN_OVER) {
       if (input.wasPressed(ACTION_CONFIRM)) {
         startMatch(state);
-        setStatus('Pertandingan dimulai: Harimau melawan Elang.');
+        const { user, opp } = teamNames(state);
+        setStatus(`Pertandingan dimulai: ${user.name} melawan ${opp.name}.`);
       }
     }
     renderer.draw(state, time);
