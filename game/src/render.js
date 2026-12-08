@@ -422,9 +422,12 @@ function drawPlayer(ctx, p, t) {
 
   // Garis gerak SPRINT (v11 "pertandingan terasa hidup"): pemain yang
   // berlari di atas ambang sprint (>200, yang menguras stamina) mendapat
-  // 3 garis pendek di belakangnya, searah gerak. Subtle (alpha 0,30) —
-  // tidak menutupi nama/nomor/stamina. Arah dihitung di ruang layar dari
-  // proyeksi kecepatan dunia, jadi benar di semua kedalaman lapangan.
+  // 3 garis pendek di belakangnya, searah gerak.
+  // DITEBALKAN 8 Des 18:20 WIB (poin 5 Hadi): alpha 0,30 -> 0,55, lebar
+  // 2,5 -> 4, panjang 13 -> 18 — tetap tidak menutupi nama/nomor/stamina
+  // (garis digambar di belakang badan, sebelum figur). Arah dihitung di
+  // ruang layar dari proyeksi kecepatan dunia, jadi benar di semua
+  // kedalaman lapangan.
   const spd = Math.hypot(p.vx || 0, p.vy || 0);
   if (spd > STAMINA.sprintSpeed && !p.lying) {
     const behind = project(p.x - p.vx * 0.055, p.y - p.vy * 0.055);
@@ -433,15 +436,15 @@ function drawPlayer(ctx, p, t) {
     const dl = Math.hypot(dx, dy) || 1;
     const ux = dx / dl, uy = dy / dl; // searah gerak (layar)
     const px = -uy, py = ux; // tegak lurus gerak
-    ctx.strokeStyle = 'rgba(255,255,255,0.30)';
-    ctx.lineWidth = 2.5 * s;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 4 * s;
     ctx.lineCap = 'round';
     for (const off of [-14, 0, 14]) {
       const cxp = pos.x - ux * 26 * s + px * off * s;
       const cyp = pos.y - H * 0.55 - uy * 26 * s + py * off * s;
       ctx.beginPath();
       ctx.moveTo(cxp, cyp);
-      ctx.lineTo(cxp + ux * 13 * s, cyp + uy * 13 * s);
+      ctx.lineTo(cxp + ux * 18 * s, cyp + uy * 18 * s);
       ctx.stroke();
     }
   }
@@ -699,14 +702,16 @@ function drawBall(ctx, b) {
   const lift = (b.z || 0) * s * 1.1;
   const r = Math.max(7, BALL.radius * s);
   // Jejak operan/tembakan (v11 "pertandingan terasa hidup"): titik-titik
-  // jejak sudah ada; ditambah GARIS lintasan tipis saat bola melaju cepat
+  // jejak sudah ada; ditambah GARIS lintasan saat bola melaju cepat
   // (>300) — terbaca sebagai operan yang sedang berjalan, bukan bola diam.
-  // Garis digambar dari jejak tertua ke bola, alpha kecil supaya tidak
-  // menutupi rumput/garis lapangan.
+  // DITEBALKAN 8 Des 18:20 WIB (poin 5 Hadi: harus tetap terbaca di
+  // thumbnail juri): alpha 0,38 -> 0,65, lebar 2,5 -> 4,5, titik jejak
+  // lebih besar + lebih pekat. Tetap di atas rumput saja, tidak menutupi
+  // nama/nomor/stamina (jejak digambar sebelum figur pemain).
   const ballSpeed = Math.hypot(b.vx || 0, b.vy || 0);
   if (ballSpeed > 300 && b.trail.length >= 2) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 4.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     b.trail.forEach((tp, i) => {
@@ -719,9 +724,9 @@ function drawBall(ctx, b) {
   }
   for (let i = 0; i < b.trail.length; i++) {
     const tp = project(b.trail[i].x, b.trail[i].y);
-    ctx.fillStyle = `rgba(255,255,255,${0.10 + (i / b.trail.length) * 0.22})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.22 + (i / b.trail.length) * 0.30})`;
     ctx.beginPath();
-    ctx.arc(tp.x, tp.y, r * (0.5 + (i / b.trail.length) * 0.4), 0, Math.PI * 2);
+    ctx.arc(tp.x, tp.y, r * (0.6 + (i / b.trail.length) * 0.45), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = 'rgba(0,0,0,0.32)';

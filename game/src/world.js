@@ -133,6 +133,7 @@ function resetPositions(state, kickoffTeam) {
   state.ball.shooter = null;
   state.ball.trail = [];
   state.ball.lastTouch = kickoffTeam;
+  state.ball.lastTouchPlayer = null;
   kicker.receiveCd = 0.25;
   kicker.x = CENTRE.x - 24; kicker.y = CENTRE.y + 10;
   state.controlled = kicker;
@@ -151,7 +152,7 @@ export function createWorld(random) {
     clock: MATCH_SECONDS,
     score: { home: 0, away: 0 },
     players,
-    ball: { x: CENTRE.x, y: CENTRE.y, z: 0, vz: 0, vx: 0, vy: 0, owner: null, receiver: null, trail: [], lastTouch: TEAM_HOME, shooter: null },
+    ball: { x: CENTRE.x, y: CENTRE.y, z: 0, vz: 0, vx: 0, vy: 0, owner: null, receiver: null, trail: [], lastTouch: TEAM_HOME, lastTouchPlayer: null, shooter: null },
     controlled: null,
     goalBanner: 0,
     goalTeam: null,
@@ -284,7 +285,11 @@ export function passBall(state) {
   state.ball.owner = null;
   state.ball.receiver = best;
   state.ball.passer = carrier;
+  state.ball.shooter = null; // operan memulai fase baru: tembakan lama
+  // tidak boleh lagi dikreditkan bila bola ini berujung gol (atribusi
+  // gol bunuh diri, 8 Des 18:20 WIB).
   state.ball.lastTouch = carrier.team;
+  state.ball.lastTouchPlayer = carrier;
   state.stats.passes += 1;
   teamStats(state, carrier.team).passes += 1;
   pushFeed(state, `${carrier.name} mengoper ke ${best.name}`);
@@ -315,6 +320,7 @@ export function shootBall(state) {
   state.ball.passer = null;
   state.ball.shooter = carrier; // pencetak potensial: dicatat untuk banner gol
   state.ball.lastTouch = carrier.team;
+  state.ball.lastTouchPlayer = carrier;
   state.ball.gkError = state.random ? state.random.range(-30, 30) : 0;
   state.stats.shots += 1;
   teamStats(state, carrier.team).shots += 1;
@@ -329,14 +335,39 @@ function awardGoal(state, team) {
   state.goalTeam = team;
   // Nama pencetak gol dari penembak terakhir (jatuh kembali ke nama tim
   // bila tidak ada — banner tidak pernah kosong).
-  const scorer = state.ball.shooter && state.ball.shooter.team === team
-    ? state.ball.shooter.name : null;
+  // ATURAN ATRIBUSI (8 Des 18:20 WIB, perbaikan bug Eko): penembak hanya
+  // sah bila timnya = tim yang mencetak gol. Tanpa penembak yang sah
+  // (mis. bola hasil operan/tekel lawan menggelinding ke gawang sendiri
+  // — deteksi gol di updateWorld murni posisional), gol TETAP tercatat
+  // supaya jumlah nama di daftar = jumlah gol, tidak ada entri null:
+  //   - sentuhan terakhir dari tim pencetak (mis. operan yang masuk) ->
+  //     sentuhan itu yang dicatat sebagai pencetak gol;
+  //   - sentuhan terakhir dari tim lawan -> GOL BUNUH DIRI, dicatat di
+  //     goalEvents dengan label "(bd)" dan di feed, tapi TIDAK masuk
+  //     state.scorers supaya MOTM tetap dari pencetak gol sungguhan;
+  //   - tanpa info sentuhan sama sekali -> "Gol bunuh diri" generik.
+  // Skor dan logika AI tidak disentuh — hanya atribusi/label.
+  const shooter = state.ball.shooter;
+  const scorer = shooter && shooter.team === team ? shooter.name : null;
   state.goalScorer = scorer;
   if (scorer) {
     state.scorers.push(scorer);
     // Catat menit gol untuk timeline full-time (elapsed detik sejak kick-off).
     state.goalEvents.push({ name: scorer, team, elapsed: MATCH_SECONDS - state.clock });
     pushFeed(state, `${scorer} mencetak gol!`);
+  } else {
+    const og = state.ball.lastTouchPlayer;
+    const ogName = og && og.team === team
+      ? og.name
+      : (og ? `${og.name} (bd)` : 'Gol bunuh diri');
+    state.goalScorer = ogName;
+    state.goalEvents.push({ name: ogName, team, elapsed: MATCH_SECONDS - state.clock });
+    if (og && og.team === team) {
+      state.scorers.push(ogName);
+      pushFeed(state, `${ogName} mencetak gol!`);
+    } else {
+      pushFeed(state, `${ogName} — gol bunuh diri!`);
+    }
   }
   state.goalBanner = 2.2;
   state.celebrate = 1.5;
@@ -380,6 +411,7 @@ export function tryTackle(state, p) {
   state.ball.passer = null;
   state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0; state.ball.vz = 0;
   state.ball.lastTouch = p.team;
+  state.ball.lastTouchPlayer = p;
   p.receiveCd = 0.25;
   state.stats.tackles += 1;
   teamStats(state, p.team).tackles += 1;
@@ -406,6 +438,7 @@ function goalKick(state, defendingTeam) {
   state.ball.shooter = null;
   state.ball.trail = [];
   state.ball.lastTouch = defendingTeam;
+  state.ball.lastTouchPlayer = keeper;
   keeper.receiveCd = 0.25;
   if (defendingTeam === state.userTeam) setControlled(state, keeper);
 }
@@ -452,8 +485,10 @@ function updateBall(state, dt) {
         b.owner = p;
         b.receiver = null;
         b.passer = null;
+        b.shooter = null; // tangkapan mengakhiri tembakan (atribusi gol)
         b.vx = 0; b.vy = 0; b.vz = 0; b.z = 0;
         b.lastTouch = p.team;
+        b.lastTouchPlayer = p;
         p.receiveCd = 0.25;
         if (p.team === state.userTeam) setControlled(state, p);
         return;
@@ -484,8 +519,10 @@ function updateBall(state, dt) {
         b.owner = p;
         b.receiver = null;
         b.passer = null;
+        b.shooter = null; // bola dikuasai ulang: tembakan lama berakhir
         b.vx = 0; b.vy = 0; b.vz = 0; b.z = 0;
         b.lastTouch = p.team;
+        b.lastTouchPlayer = p;
         p.receiveCd = 0.25;
         if (p.team === state.userTeam) setControlled(state, p);
         break;

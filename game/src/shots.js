@@ -107,10 +107,15 @@ export function stageShot(name, state) {
     // (clock 55), TANPA banner GOOOL / selebrasi / kiper berlutut.
     // Ticker LIVE diisi event yang konsisten dengan statistik panggung
     // (operan 5, tekel 3).
+    // REVISI 8 Des 18:20 WIB (poin 3 Hadi): Joko digeser ke (380,600)
+    // supaya sepertiga kiri-bawah tidak kosong lagi. STAGING SAJA —
+    // stageShot hanya dipakai ?shot= (main.js), posisi awal permainan
+    // nyata diatur resetPositions di world.js, jadi AI/formasi/kickoff
+    // tidak berubah.
     stageCommon(state, 0, 0, 55);
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0, 92);
     setPlayer(state, TEAM_HOME, 2, 360, 250, 1, 0, 86);
-    const joko = setPlayer(state, TEAM_HOME, 5, 470, 570, 1, -0.2, 70);
+    const joko = setPlayer(state, TEAM_HOME, 5, 380, 600, 1, -0.2, 70);
     joko.vx = 225; joko.vy = -166; // sprint ke arah lintasan operan
     const agus = setPlayer(state, TEAM_HOME, 9, 830, 320, -1, 0.3, 74);
     agus.vx = -120; agus.vy = 60; // berlari menyongsong operan
@@ -193,15 +198,19 @@ export function stageShot(name, state) {
   if (name === 'fulltime') {
     stageCommon(state, 2, 1, 0);
     state.screen = SCREEN_OVER;
-    state.scorers = ['Budi', 'Eko', 'Fajar']; // 3 gol = 3 nama (BRUTUS 8 Des:
+    state.scorers = ['Budi', 'Agus', 'Fajar']; // 3 gol = 3 nama (BRUTUS 8 Des:
     // Fajar pencetak 1-1 di shot 'goal' sebelumnya tidak tercantum).
     // Timeline gol (elapsed detik sejak kick-off, konsisten dengan shot
     // gol lama: Budi 01:23 tersisa = 37 dtk, Fajar 00:35 tersisa = 85 dtk,
-    // Eko gol penentu di akhir laga).
+    // Agus gol penentu di akhir laga).
+    // PERBAIKAN 8 Des 18:20 WIB (temuan Hadi): gol ke-3 BUKAN Eko — Eko
+    // itu ELANG #10 (config.js away), jadi di daftar Harimau dia salah
+    // tim. Gol penentu diganti Agus #9 Harimau; skor tetap 2-1, menit
+    // tetap Budi 1' / Fajar 2' / Agus 2'.
     state.goalEvents = [
       { name: 'Budi', team: TEAM_HOME, elapsed: 37 },
       { name: 'Fajar', team: TEAM_AWAY, elapsed: 85 },
-      { name: 'Eko', team: TEAM_HOME, elapsed: 102 },
+      { name: 'Agus', team: TEAM_HOME, elapsed: 102 },
     ];
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0, 70);
     setPlayer(state, TEAM_HOME, 2, 700, 280, 1, 0, 58);
