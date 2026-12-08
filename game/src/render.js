@@ -280,9 +280,15 @@ function drawPitch(ctx) {
     ctx.beginPath();
     ctx.arc(a.x, a.y, 4, 0, Math.PI * 2);
     ctx.fill();
+    // Busur penalti: ujung-ujungnya HARUS berhenti tepat di garis kotak
+    // penalti (x = 150 dari garis gawang), TIDAK menembus ke dalam kotak.
+    // Sudut ujung dihitung dari geometri, bukan sapuan tetap 60 derajat:
+    // cos(a) = (150 - 108) / 62 -> a = 47,4 derajat. Puncak busur (x = 170)
+    // TIDAK diubah — kedalaman busur tetap seperti semula.
+    const arcHalf = Math.acos((150 - 108) / 62);
     ctx.beginPath();
     for (let i = 0; i <= 16; i++) {
-      const ang = (side === 0 ? -Math.PI / 3 : Math.PI - Math.PI / 3) + (i / 16) * (Math.PI * 2 / 3);
+      const ang = (side === 0 ? -arcHalf : Math.PI - arcHalf) + (i / 16) * (2 * arcHalf);
       const p = project(x0 + dir * 108 + Math.cos(ang) * 62, PITCH.y + PITCH.h / 2 + Math.sin(ang) * 62);
       if (i === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
