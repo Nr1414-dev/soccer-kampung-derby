@@ -1,10 +1,13 @@
 // Kampung Derby simulation: 5v5 top-down soccer on a fixed pitch.
 // Harimau (red) defends the left goal and attacks right; Elang (blue) the
 // reverse. One match lasts MATCH_SECONDS; the clock only runs in play.
-import { AI, BALL, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, SQUADS, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { AI, BALL, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, POWER, SKILLS, SQUADS, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
 
 export const EVENT_GOAL = 'goal';
 export const EVENT_OVER = 'over';
+
+// Power 0..1 (tahan tombol untuk mengisi, lepas untuk mengeksekusi).
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 const CENTRE = { x: PITCH.x + PITCH.w / 2, y: PITCH.y + PITCH.h / 2 };
 const LEFT_GOAL_X = PITCH.x;
@@ -103,6 +106,7 @@ function makePlayer(team, spot, slot) {
     vx: 0, vy: 0, fx: team === TEAM_HOME ? 1 : -1, fy: 0,
     tackleCd: 0, shootCd: 0, passCd: 0, receiveCd: 0, controlled: false, celebrate: false, lying: false,
     stamina: STAMINA.max, exhausted: false,
+    stepoverCd: 0, stepoverT: 0, stumble: 0, // skill gerak v12
   };
 }
 
@@ -120,8 +124,12 @@ function resetPositions(state, kickoffTeam) {
     p.x = spot.x; p.y = spot.y; p.homeX = spot.x; p.homeY = spot.y;
     p.vx = 0; p.vy = 0; p.tackleCd = 0; p.shootCd = 0; p.passCd = 0; p.celebrate = false; p.lying = false;
     p.stamina = STAMINA.max; p.exhausted = false;
+    p.stepoverCd = 0; p.stepoverT = 0; p.stumble = 0;
     p.fx = p.team === TEAM_HOME ? 1 : -1; p.fy = 0;
   }
+  // Reset posisi (kick-off / sesudah gol) membatalkan charge power yang
+  // sedang berjalan — bola berpindah tangan, charge tidak boleh nyangkut.
+  state.charge = null;
   // Kick-off selalu diambil pemain slot 4 (FW terakhir di semua formasi)
   // — nomornya bisa berubah bila starter ditukar (mis. Budi <-> Ucup).
   const kicker = state.players.find((p) => p.team === kickoffTeam && p.slot === 4);
@@ -154,6 +162,11 @@ export function createWorld(random) {
     players,
     ball: { x: CENTRE.x, y: CENTRE.y, z: 0, vz: 0, vx: 0, vy: 0, owner: null, receiver: null, trail: [], lastTouch: TEAM_HOME, lastTouchPlayer: null, shooter: null },
     controlled: null,
+    // POWER BAR (v12): charge yang sedang berjalan, null bila tidak ada.
+    // { type: 'pass'|'shoot', player, t (detik ditahan), power (0..1) }.
+    // Hanya pemain yang dikontrol (Harimau); AI tidak pernah mengisi
+    // charge — AI memanggil passBall/shootBall tanpa argumen (power 0).
+    charge: null,
     goalBanner: 0,
     goalTeam: null,
     goalScorer: null,
@@ -256,7 +269,7 @@ function pushFeed(state, text) {
   if (state.feed.length > 3) state.feed.length = 3;
 }
 
-export function passBall(state) {
+export function passBall(state, power = 0) {
   const carrier = state.ball.owner;
   if (!carrier) return false;
   if (carrier.passCd > 0) return false;
@@ -280,8 +293,11 @@ export function passBall(state) {
   const dx = tx - state.ball.x;
   const dy = ty - state.ball.y;
   const d = Math.hypot(dx, dy);
-  state.ball.vx = (dx / d) * BALL.passSpeed;
-  state.ball.vy = (dy / d) * BALL.passSpeed;
+  // POWER (v12): tap = power 0 = faktor 1,0 (perilaku lama persis);
+  // hold penuh = 1,5x. Arah operan tetap ke rekan terbaik seperti dulu.
+  const factor = POWER.passMin + (POWER.passMax - POWER.passMin) * clamp01(power);
+  state.ball.vx = (dx / d) * BALL.passSpeed * factor;
+  state.ball.vy = (dy / d) * BALL.passSpeed * factor;
   state.ball.owner = null;
   state.ball.receiver = best;
   state.ball.passer = carrier;
@@ -296,7 +312,7 @@ export function passBall(state) {
   return true;
 }
 
-export function shootBall(state) {
+export function shootBall(state, power = 0) {
   const carrier = state.ball.owner;
   if (!carrier) return false;
   if (carrier.shootCd > 0) return false;
@@ -305,15 +321,20 @@ export function shootBall(state) {
   // (simpangan bidikan mengecil). TBK 88 -> power 1,07 & simpangan ±65;
   // TBK 40 -> power 0,95 & simpangan ±84.
   const tbk = carrier.stats?.tbk ?? 70;
-  const power = 0.85 + tbk / 400;
+  const tbkPower = 0.85 + tbk / 400;
   const spread = 1 - tbk / 250;
   const goalX = carrier.team === TEAM_HOME ? RIGHT_GOAL_X : LEFT_GOAL_X;
-  const aimY = CENTRE.y + (state.random ? state.random.range(-100, 100) * spread : 0) + carrier.fy * 40;
+  // POWER (v12): tap = power 0 = faktor 1,0 (perilaku lama persis);
+  // hold penuh = 1,6x + sedikit simpangan ekstra (risk/reward).
+  const p = clamp01(power);
+  const factor = POWER.shootMin + (POWER.shootMax - POWER.shootMin) * p;
+  const effSpread = spread + POWER.shootSpreadBonus * p;
+  const aimY = CENTRE.y + (state.random ? state.random.range(-100, 100) * effSpread : 0) + carrier.fy * 40;
   const dx = goalX - state.ball.x;
   const dy = aimY - state.ball.y;
   const d = Math.hypot(dx, dy);
-  state.ball.vx = (dx / d) * BALL.shootSpeed * power;
-  state.ball.vy = (dy / d) * BALL.shootSpeed * power;
+  state.ball.vx = (dx / d) * BALL.shootSpeed * tbkPower * factor;
+  state.ball.vy = (dy / d) * BALL.shootSpeed * tbkPower * factor;
   state.ball.vz = 110;
   state.ball.owner = null;
   state.ball.receiver = null;
@@ -325,6 +346,53 @@ export function shootBall(state) {
   state.stats.shots += 1;
   teamStats(state, carrier.team).shots += 1;
   return true;
+}
+
+// ---- POWER BAR (v12): tahan X/Spasi, lepas = eksekusi -----------------
+// beginCharge dipanggil main.js saat tombol ditekan (wasPressed); charge
+// diakumulasi + dieksekusi di updateCharge (akhir tiap langkah sim, jadi
+// perubahan penguasaan bola dalam langkah itu langsung terlihat).
+// Satu charge dalam satu waktu; charge baru diabaikan bila sudah ada.
+export function beginCharge(state, type) {
+  const carrier = state.ball.owner;
+  if (!carrier || carrier.team !== state.userTeam) return false;
+  if (state.controlled !== carrier) return false;
+  if (state.charge) return false;
+  state.charge = { type, player: carrier, t: 0, power: 0 };
+  return true;
+}
+
+export function cancelCharge(state) {
+  state.charge = null;
+}
+
+// Dipanggil di AKHIR updateWorld (sesudah updateBall): semua perubahan
+// penguasaan bola langkah ini sudah terjadi, jadi pembatalan tidak
+// terlambat satu langkah.
+export function updateCharge(state, input, dt, sound) {
+  const c = state.charge;
+  if (!c) return;
+  // Batal: pemain yang dikontrol berganti, atau bola tidak lagi di kaki
+  // pemain yang mengisi charge (direbut / lepas / gol / goal kick).
+  if (state.controlled !== c.player || state.ball.owner !== c.player) {
+    state.charge = null;
+    return;
+  }
+  const key = c.type === 'pass' ? 'pass' : 'shoot';
+  if (input.isHeld(key)) {
+    c.t += dt;
+    c.power = Math.min(1, c.t / (POWER.chargeMs / 1000));
+    return;
+  }
+  // Tombol dilepas: eksekusi dengan power yang terkumpul. Tap cepat =
+  // power ~0 = perilaku lama persis. Cooldown ditangani passBall/
+  // shootBall (return false = tidak terjadi apa-apa, charge hangus).
+  state.charge = null;
+  if (c.type === 'pass') {
+    if (passBall(state, c.power) && sound) sound.pass();
+  } else {
+    if (shootBall(state, c.power) && sound) sound.kick(0.3 + 0.7 * c.power);
+  }
 }
 
 function awardGoal(state, team) {
@@ -401,6 +469,9 @@ function layDownConcededGk(state, conceded) {
 export function tryTackle(state, p) {
   const carrier = state.ball.owner;
   if (!carrier || carrier.team === p.team || p.tackleCd > 0 || carrier.receiveCd > 0) return false;
+  // STUMBLE (v12, stepover): pemain yang kena gocekan tidak bisa tekel
+  // selama jendela stumble-nya masih berjalan.
+  if (p.stumble > 0) return false;
   if (dist(p, carrier) >= PLAYER.tackleRange) return false;
   p.tackleCd = PLAYER.tackleCooldown;
   const tkl = p.stats?.tkl ?? 70;
@@ -417,6 +488,31 @@ export function tryTackle(state, p) {
   teamStats(state, p.team).tackles += 1;
   pushFeed(state, `Tekel bersih oleh ${p.name}`);
   if (p.team === state.userTeam) setControlled(state, p);
+  return true;
+}
+
+// ---- STEPOVER (v12, tap C): gocekan cepat ------------------------------
+// Pemain yang dikontrol (harus membawa bola) melakukan sidestep; bek
+// lawan TERDEKAT dalam radius kecil kena stumble (tidak bisa tekel
+// ~0,5 detik). Cooldown ~2 detik + biaya stamina kecil, jadi tidak bisa
+// spam. Tanpa bek di dekatnya, animasi tetap tampil tanpa efek.
+// AI TIDAK memakai stepover — AI hanya merasakan stumble-nya.
+export function tryStepover(state) {
+  const p = state.controlled;
+  if (!p) return false;
+  if (state.ball.owner !== p) return false;
+  if (p.stepoverCd > 0) return false;
+  p.stepoverCd = SKILLS.stepoverCooldown;
+  p.stepoverT = SKILLS.stepoverDuration;
+  p.stamina = Math.max(0, (p.stamina ?? STAMINA.max) - SKILLS.stepoverStamina);
+  let best = null;
+  let bestD = Infinity;
+  for (const q of state.players) {
+    if (q.team === p.team) continue;
+    const d = dist(p, q);
+    if (d < SKILLS.stepoverRadius && d < bestD) { bestD = d; best = q; }
+  }
+  if (best) best.stumble = SKILLS.stepoverStumble;
   return true;
 }
 
@@ -651,6 +747,9 @@ function updateControlled(state, input, dt) {
   if (!p) return;
   const axis = input.axis();
   let speed = PLAYER.walkSpeed * staminaFactor(p) * cptFactor(p);
+  // SPRINT BURST (v12): tahan Shift = lari ~1,4x lebih cepat. Hanya
+  // pemain yang dikontrol (fungsi ini tidak pernah dipakai AI).
+  if (input.isHeld && input.isHeld('burst')) speed *= SKILLS.burstSpeed;
   if (state.ball.owner === p) speed *= 0.88;
   const len = Math.hypot(axis.x, axis.y) || 1;
   const tx = (axis.x / len) * speed;
@@ -691,6 +790,9 @@ export function updateWorld(state, input, dt, sound) {
     p.passCd = Math.max(0, p.passCd - dt);
     p.receiveCd = Math.max(0, p.receiveCd - dt);
     p.tackleCd = Math.max(0, p.tackleCd - dt);
+    p.stumble = Math.max(0, (p.stumble ?? 0) - dt);
+    p.stepoverCd = Math.max(0, (p.stepoverCd ?? 0) - dt);
+    p.stepoverT = Math.max(0, (p.stepoverT ?? 0) - dt);
   }
   state.clock -= dt;
   if (state.clock <= 0) {
@@ -708,10 +810,16 @@ export function updateWorld(state, input, dt, sound) {
     clampToPitch(p);
     // PRESSING tim menentukan seberapa cepat stamina terkuras saat sprint.
     const press = state.pressing[p.team.key];
-    updateStamina(p, dt, press === 'ketat' ? 1.8 : press === 'santai' ? 0.8 : 1);
+    let drainMult = press === 'ketat' ? 1.8 : press === 'santai' ? 0.8 : 1;
+    // SPRINT BURST (v12): pemain yang dikontrol + tahan Shift = drain 2x.
+    if (p === state.controlled && input.isHeld && input.isHeld('burst')) drainMult *= SKILLS.burstDrain;
+    updateStamina(p, dt, drainMult);
   }
   const beforeGoals = state.stats.goals;
   updateBall(state, dt);
+  // POWER BAR (v12): akumulasi charge / eksekusi saat lepas / batal saat
+  // bola berpindah tangan — diproses di akhir langkah, sesudah updateBall.
+  updateCharge(state, input, dt, sound);
   // Penguasaan bola (8 Des 2026 — statistik full-time): tiap tick dicatat
   // ke tim yang membawa bola, atau tim terakhir yang menyentuhnya saat bola
   // lepas/rebound. Hanya dicatat, tidak mengubah AI atau keseimbangan.

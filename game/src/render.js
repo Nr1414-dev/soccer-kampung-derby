@@ -4,7 +4,7 @@
 // dunia ke layar: garis jauh lebih pendek + lebih tinggi, garis dekat lebih
 // panjang + lebih rendah, pemain digambar sebagai figur utuh dengan skala
 // menurut kedalaman. Canvas 2D, 1280x720.
-import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, MENTALITIES, NAMES, PITCH, PLAYER, PRESSINGS, SQUADS, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, MENTALITIES, NAMES, PITCH, PLAYER, PRESSINGS, SKILLS, SQUADS, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { FONT, PALETTE } from './config.js';
 import { formationSpots, teamStrength } from './world.js';
 
@@ -48,6 +48,16 @@ function project(wx, wy) {
   const x = 640 + (wx - 640) * (half / (PITCH.w / 2));
   const s = 0.92 + 0.12 * t;
   return { x, y, s, t };
+}
+
+// STEPOVER (v12): offset sidestep sesaat — figur + pil nama bergeser
+// menyamping bersama (sinus 0 -> maks -> 0 selama durasi stepover).
+// Dipakai drawPlayer + drawNameTag dengan skala yang sama.
+function stepoverOffset(p, s) {
+  if (!p.stepoverT || p.stepoverT <= 0) return { x: 0, y: 0 };
+  const prog = 1 - p.stepoverT / SKILLS.stepoverDuration;
+  const amp = Math.sin(prog * Math.PI) * 10 * s;
+  return { x: -p.fy * amp, y: p.fx * amp };
 }
 
 function fmtClock(seconds) {
@@ -399,6 +409,10 @@ function drawGoalFront(ctx, side) {
 function drawPlayer(ctx, p, t) {
   const pos = project(p.x, p.y);
   const s = pos.s * PLAYER_DRAW_SCALE; // figur 1,35x (ref-2); bayangan/kaki/baju/kepala ikut
+  // STEPOVER (v12): figur + bayangan bergeser menyamping sebentar.
+  const so = stepoverOffset(p, s);
+  pos.x += so.x;
+  pos.y += so.y;
   const H = 62 * s; // tinggi figur
   const moving = Math.hypot(p.vx, p.vy) > 40;
   const ph = t * 14 + p.num * 2.1;
@@ -445,6 +459,25 @@ function drawPlayer(ctx, p, t) {
       ctx.beginPath();
       ctx.moveTo(cxp, cyp);
       ctx.lineTo(cxp + ux * 18 * s, cyp + uy * 18 * s);
+      ctx.stroke();
+    }
+  }
+
+  // Garis gerak kecil saat STEPOVER (v12): 2 garis pendek di sisi lawan
+  // arah gocekan — dibaca sebagai sentakan mendadak, bukan lari biasa.
+  if (p.stepoverT > 0 && !p.lying) {
+    const sl = Math.hypot(so.x, so.y) || 1;
+    const ux = -so.x / sl, uy = -so.y / sl; // lawan arah gocekan
+    const px = -uy, py = ux;
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 3 * s;
+    ctx.lineCap = 'round';
+    for (const off of [-8, 8]) {
+      const cxp = pos.x + px * off * s - ux * 4 * s;
+      const cyp = pos.y - H * 0.5 + py * off * s - uy * 4 * s;
+      ctx.beginPath();
+      ctx.moveTo(cxp, cyp);
+      ctx.lineTo(cxp + ux * 14 * s, cyp + uy * 14 * s);
       ctx.stroke();
     }
   }
@@ -636,8 +669,12 @@ function drawPlayer(ctx, p, t) {
 // 8 Des 14:45 WIB): pil nama kiper ("SLAMET"/"RIZKY") sebelumnya tertutup
 // tiang gawang karena digambar sebelum gawang depan. Posisi dan rumus
 // IDENTIK dengan ekor drawPlayer lama — hanya urutan gambar yang berubah.
-function drawNameTag(ctx, p, t) {
+function drawNameTag(ctx, state, p, t) {
   const pos = project(p.x, p.y);
+  // STEPOVER (v12): pil nama ikut bergeser bersama figur (skala sama).
+  const so = stepoverOffset(p, pos.s * PLAYER_DRAW_SCALE);
+  pos.x += so.x;
+  pos.y += so.y;
   const s = pos.s; // pil/bar tetap ukuran lama (kecil seperti ref-2); hanya POSISI mengikuti figur besar
   const H = 62 * s * PLAYER_DRAW_SCALE; // tinggi figur (skala visual 1,35x)
   // Nama pemain DI ATAS KEPALA dalam PIL GELAP (RESKIN referensi Hadi):
@@ -674,6 +711,31 @@ function drawNameTag(ctx, p, t) {
   if (st > 0.02) {
     roundRect(ctx, barX, barY, Math.max(2, barW * st), barH, 2);
     ctx.fill();
+  }
+
+  // Bar POWER (v12): saat pemain yang dikontrol sedang menahan X/Spasi,
+  // bar di ATAS pil nama menunjukkan power 0-100% (hijau -> kuning ->
+  // merah, bingkai emas). Hanya tampil saat charging — di staging shot 1
+  // Budi mengisi ~70% (kuning). Di bawah chevron, di atas pil: tidak
+  // menutupi nama/stamina/chevron.
+  if (p.controlled && state.charge && state.charge.player === p) {
+    const pw = Math.max(0, Math.min(1, state.charge.power ?? 0));
+    const pbW = 52 * s;
+    const pbH = Math.max(7, 8 * s);
+    const pbX = pos.x - pbW / 2;
+    const pbY = nameY - pillH - 4 * s - pbH;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    roundRect(ctx, pbX - 1, pbY - 1, pbW + 2, pbH + 2, 3);
+    ctx.fill();
+    ctx.fillStyle = pw < 0.4 ? '#4ade80' : pw < 0.75 ? '#facc15' : '#f87171';
+    if (pw > 0.02) {
+      roundRect(ctx, pbX, pbY, Math.max(2, pbW * pw), pbH, 3);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, pbX - 1, pbY - 1, pbW + 2, pbH + 2, 3);
+    ctx.stroke();
   }
 
   // Penanda pemain yang dikendalikan: cincin emas + panah DI ATAS NAMA
@@ -848,14 +910,20 @@ function drawHud(ctx, state) {
   if (state.staged) return;
   const p = state.controlled;
   if (!p) return;
+  // Bantuan kontrol (v12): power (tahan X/Spasi) + stepover (C) + burst
+  // (tahan Shift). Lebar kotak diukur dari teks supaya selalu muat satu
+  // baris, rata kanan seperti sebelumnya.
+  const text = 'WASD gerak · tahan X operan power · tahan Spasi tembak power · C stepover · tahan Shift sprint · P jeda';
+  ctx.font = `13px ${FONT}`;
+  const boxW = ctx.measureText(text).width + 24;
+  const boxX = FIELD.width - 24 - boxW;
   ctx.fillStyle = 'rgba(10,14,22,0.85)';
-  roundRect(ctx, FIELD.width - 474, FIELD.height - 34, 450, 26, 6);
+  roundRect(ctx, boxX, FIELD.height - 34, boxW, 26, 6);
   ctx.fill();
   ctx.fillStyle = PALETTE.text;
   ctx.textAlign = 'right';
-  ctx.font = `13px ${FONT}`;
   ctx.textBaseline = 'middle';
-  ctx.fillText('WASD gerak · X operan · Spasi tembak · P jeda', FIELD.width - 24, FIELD.height - 21);
+  ctx.fillText(text, FIELD.width - 24, FIELD.height - 21);
 }
 
 // Confetti titik warna-warni (RESKIN referensi): titik-titik kecil tersebar
@@ -1509,7 +1577,7 @@ export function createRenderer(canvas) {
     // kini HANYA tampil di layar match (PLAY/PAUSED). Latar redup lapangan
     // + pemain redup tanpa pil tetap tampil di overlay.
     if (state.screen === SCREEN_PLAY || state.screen === SCREEN_PAUSED) {
-      for (const it of items) if (it.kind === 'p') drawNameTag(ctx, it.p, t);
+      for (const it of items) if (it.kind === 'p') drawNameTag(ctx, state, it.p, t);
       drawScoreBug(ctx, state);
     }
     if (state.screen === SCREEN_PLAY) {

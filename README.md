@@ -21,8 +21,10 @@ python3 -m http.server 8080 --directory game
 ```
 
 - `WASD` / arrow keys — move (you control the Harimau player nearest the ball)
-- `X` — pass to the best-placed teammate
-- `Space` / `Z` — shoot at the Elang goal (shots rise; the keeper dives)
+- `X` (hold) — charge a pass: hold to fill the power bar, release to pass harder (a quick tap = a normal pass)
+- `Space` / `Z` (hold) — charge a shot: hold to fill the power bar, release to shoot harder, with a little extra spread at full power (a quick tap = a normal shot)
+- `C` — stepover: a quick sidestep that makes the nearest defender stumble (he can't tackle for ~0.5 s); 2 s cooldown, costs a little stamina
+- `Shift` (hold) — sprint burst: run ~1.4x faster while held, drains stamina ~2x faster
 - `P` — pause, `M` — mute, `Enter` / click — kick off or play again
 
 No network is used; all art is drawn with canvas primitives and all sound

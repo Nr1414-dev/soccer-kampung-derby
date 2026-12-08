@@ -34,6 +34,7 @@ function stageCommon(state, home, away, clock) {
   state.goalBanner = 0;
   state.goalScorer = null;
   state.scorers = [];
+  state.charge = null; // power bar staging di-reset per shot (v12)
   state.celebrate = 0;
   state.confetti = [];
   state.crowd = 0.3;
@@ -136,6 +137,11 @@ export function stageShot(name, state) {
     state.ball.receiver = agus;
     state.ball.passer = budi;
     state.controlled = budi; budi.controlled = true;
+    // POWER BAR (v12): Budi sedang mengisi operan ~70% (bar kuning di
+    // atas pil namanya) — bar power terlihat jelas di shot 1. Charge
+    // staging saja, bukan aksi nyata; bola tetap di tengah lintasan
+    // operan seperti sebelumnya.
+    state.charge = { type: 'pass', player: budi, t: 0.63, power: 0.7 };
     state.feed = [
       { minute: 2, text: 'Budi mengoper ke Agus' },
       { minute: 2, text: 'Tekel bersih oleh Joko' },

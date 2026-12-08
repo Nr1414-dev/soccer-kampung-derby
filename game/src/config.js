@@ -95,8 +95,40 @@ export const BALL = {
   friction: 0.985,
   passSpeed: 560,
   shootSpeed: 680,
-  maxSpeed: 900,
+  // Batas kecepatan bola dinaikkan 900 -> 1200 (v12): tembakan power
+  // penuh mencapai ~1160 (680 x 1,07 TBK x 1,6 power) dan tidak boleh
+  // terpotong cap lama — AI tidak pernah melewati 900, jadi AI tidak
+  // berubah; operan power penuh 840 juga tetap di bawah cap.
+  maxSpeed: 1200,
   trailLength: 10,
+};
+
+// POWER BAR (v12 — perintah Hadi 8 Des 18:59 WIB): tahan X/Spasi untuk
+// mengisi power, lepas untuk mengeksekusi. TAP (tekan-lepas cepat) =
+// power 0 = perilaku persis seperti sebelum fitur (faktor 1,0), jadi
+// AI yang memanggil passBall/shootBall tanpa argumen tidak berubah.
+// Hold penuh: operan 1,5x, tembakan 1,6x + sedikit simpangan ekstra
+// (risk/reward: makin keras, makin melenceng).
+export const POWER = {
+  chargeMs: 900, // waktu isi penuh (detik: 0,9)
+  passMin: 1.0,
+  passMax: 1.5,
+  shootMin: 1.0,
+  shootMax: 1.6,
+  shootSpreadBonus: 0.25, // simpangan ekstra di power penuh
+};
+
+// SKILL GERAK (v12 — perintah Hadi 8 Des 19:01 WIB): stepover (tap C)
+// + sprint burst (tahan Shift). Hanya pemain yang dikontrol (Harimau);
+// AI tidak memakai keduanya, AI hanya merasakan efek stumble.
+export const SKILLS = {
+  stepoverCooldown: 2.0, // detik sebelum bisa stepover lagi
+  stepoverDuration: 0.25, // durasi animasi sidestep
+  stepoverRadius: 90, // jarak bek lawan yang kena stumble
+  stepoverStumble: 0.5, // detik bek tidak bisa tekel
+  stepoverStamina: 8, // biaya stamina sekali stepover
+  burstSpeed: 1.4, // pengali kecepatan lari saat tahan Shift
+  burstDrain: 2.0, // pengali drain stamina saat burst
 };
 
 export const AI = {

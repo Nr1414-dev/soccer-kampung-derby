@@ -6,6 +6,8 @@ export const ACTION_PAUSE = 'pause';
 export const ACTION_MUTE = 'mute';
 export const ACTION_PASS = 'pass';
 export const ACTION_SHOOT = 'shoot';
+export const ACTION_STEPOVER = 'stepover';
+export const ACTION_BURST = 'burst';
 
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up',
@@ -13,6 +15,7 @@ const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left',
   KeyD: 'right', ArrowRight: 'right',
   KeyX: 'pass', Space: 'shoot', KeyZ: 'shoot',
+  KeyC: 'stepover', ShiftLeft: 'burst', ShiftRight: 'burst',
   Enter: 'confirm', KeyP: 'pause', KeyM: 'mute',
 };
 

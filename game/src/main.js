@@ -10,8 +10,8 @@
 // twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, FIELD, FORMATIONS, MENTALITIES, PRESSINGS, SQUADS, STEP, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, passBall, shootBall, startMatch, swapIntoSlot, updateWorld, EVENT_OVER } from './world.js';
-import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PASS, ACTION_PAUSE, ACTION_SHOOT, createInput } from './input.js';
+import { createWorld, beginCharge, cancelCharge, startMatch, swapIntoSlot, tryStepover, updateWorld, EVENT_OVER } from './world.js';
+import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PASS, ACTION_PAUSE, ACTION_SHOOT, ACTION_STEPOVER, createInput } from './input.js';
 import { createRenderer, manageLayout, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 import { createSound } from './sound.js';
@@ -174,14 +174,22 @@ if (shot) {
       }
     } else if (state.screen === SCREEN_PLAY) {
       if (input.wasPressed(ACTION_PAUSE)) {
+        // Pause membatalkan charge power yang sedang berjalan (v12).
+        cancelCharge(state);
         state.screen = SCREEN_PAUSED;
         setStatus('Jeda.');
       } else {
+        // POWER BAR (v12): tekan X/Spasi = mulai mengisi charge, lepas =
+        // eksekusi (diurus updateCharge di world.js). Tap cepat = power
+        // ~0 = perilaku lama persis. STEPOVER (v12): tap C = gocekan.
         if (input.wasPressed(ACTION_PASS) && state.ball.owner && state.ball.owner.team === state.userTeam) {
-          if (passBall(state)) sound.pass();
+          beginCharge(state, 'pass');
         }
         if (input.wasPressed(ACTION_SHOOT) && state.ball.owner && state.ball.owner.team === state.userTeam) {
-          if (shootBall(state)) sound.kick(0.7);
+          beginCharge(state, 'shoot');
+        }
+        if (input.wasPressed(ACTION_STEPOVER) && state.ball.owner && state.ball.owner.team === state.userTeam) {
+          if (tryStepover(state)) sound.pass();
         }
         let acc = elapsed;
         while (acc >= STEP) {
@@ -190,6 +198,8 @@ if (shot) {
           if (state.screen !== SCREEN_PLAY) break;
         }
         if (state.events.includes(EVENT_OVER)) {
+          // Match berakhir membatalkan charge yang sedang berjalan (v12).
+          cancelCharge(state);
           const margin = state.score.home - state.score.away;
           if (margin > state.best) {
             state.best = margin;
