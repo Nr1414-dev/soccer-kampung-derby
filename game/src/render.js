@@ -83,7 +83,7 @@ const STARS = [];
 function drawLightBeams(ctx) {
   for (const lx of [110, 1170]) {
     const dir = lx < 640 ? 1 : -1;
-    ctx.fillStyle = 'rgba(255,250,220,0.09)';
+    ctx.fillStyle = 'rgba(255,250,220,0.16)';
     ctx.beginPath();
     ctx.moveTo(lx - 16, 56);
     ctx.lineTo(lx + 16, 56);
@@ -91,7 +91,7 @@ function drawLightBeams(ctx) {
     ctx.lineTo(lx - dir * 90, 540);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,250,220,0.08)';
+    ctx.fillStyle = 'rgba(255,250,220,0.14)';
     ctx.beginPath();
     ctx.moveTo(lx - 8, 56);
     ctx.lineTo(lx + 8, 56);
@@ -370,8 +370,14 @@ function drawGoalBack(ctx, side) {
 
 function drawGoalFront(ctx, side) {
   const { top, bot } = goalPosts(side);
-  const hTop = 38 * top.s;
-  const hBot = 38 * bot.s;
+  // Tiang v1 DITINGGIKAN (8 Des 15:30 WIB, perintah Hadi): 38 -> 100.
+  // Figur pemain 1,35x tingginya ~84*s, jadi mistar 38*s membuat kiper
+  // menjulang di atas gawang seperti raksasa jagain gawang mainan.
+  // Mistar 100*s berada ~16px DI ATAS kepala kiper yang berdiri di garis
+  // gawang. GAYA TETAP v1: tiang/mistar putih tebal + jaring kotak kecil
+  // (drawGoalBack tidak berubah) — hanya ukurannya disesuaikan.
+  const hTop = 100 * top.s;
+  const hBot = 100 * bot.s;
   ctx.strokeStyle = '#f8fafc';
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
@@ -1393,9 +1399,15 @@ export function createRenderer(canvas) {
     drawGoalFront(ctx, 0);
     drawGoalFront(ctx, 1);
     // Pil nama + stamina digambar sesudah gawang depan supaya tidak
-    // tertutup tiang (perbaikan 8 Des 14:45 WIB).
-    for (const it of items) if (it.kind === 'p') drawNameTag(ctx, it.p, t);
-    drawScoreBug(ctx, state);
+    // tertutup tiang (perbaikan 8 Des 14:45 WIB). Di layar JUDUL keduanya
+    // DISEMBUNYIKAN bersama scoreboard (perbaikan 8 Des 15:30 WIB):
+    // scoreboard + pil nama yang menembus overlay judul kelihatan seperti
+    // bug (kritik Hadi). Latar redup lapangan + pemain redup tanpa pil
+    // tetap tampil seperti ref-1.
+    if (state.screen !== SCREEN_TITLE) {
+      for (const it of items) if (it.kind === 'p') drawNameTag(ctx, it.p, t);
+      drawScoreBug(ctx, state);
+    }
     if (state.screen === SCREEN_PLAY) {
       drawHud(ctx, state);
     }
