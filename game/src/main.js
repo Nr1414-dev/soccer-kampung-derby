@@ -100,6 +100,9 @@ if (shot) {
   const input = createInput(canvas);
   let last = performance.now();
   let time = 0;
+  // v12.1: urutan tombol oper/tembak yang sedang ditahan (yang ditekan
+  // lebih dulu menang bila keduanya ditahan bersamaan).
+  let heldChargeKeys = [];
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -182,11 +185,30 @@ if (shot) {
         // POWER BAR (v12): tekan X/Spasi = mulai mengisi charge, lepas =
         // eksekusi (diurus updateCharge di world.js). Tap cepat = power
         // ~0 = perilaku lama persis. STEPOVER (v12): tap C = gocekan.
-        if (input.wasPressed(ACTION_PASS) && state.ball.owner && state.ball.owner.team === state.userTeam) {
-          beginCharge(state, 'pass');
+        // v12.1: TAHAN tombol sebelum dapat bola — tiap frame, selama
+        // tombol ditahan dan belum ada charge aktif, begitu pemain yang
+        // dikontrol mendapatkan bola charge langsung mulai. beginCharge
+        // sendiri memeriksa bola di kaki pemain yang dikontrol (bukan
+        // sekadar tim user). Yang ditekan lebih dulu menang bila kedua
+        // tombol ditahan bersamaan. wasPressed menangkap tap yang
+        // tekan-lepasnya terjadi di antara dua frame; isHeld menangkap
+        // tombol yang sudah ditahan sebelum masuk layar match (misalnya
+        // ditahan saat jeda). Hapus dari daftar HANYA sesudah percobaan
+        // beginCharge frame ini, supaya tap cepat tetap sempat memulai
+        // charge sebelum tombolnya tercatat lepas.
+        for (const [action, key] of [[ACTION_PASS, 'pass'], [ACTION_SHOOT, 'shoot']]) {
+          if ((input.wasPressed(action) || input.isHeld(action)) && !heldChargeKeys.includes(key)) {
+            heldChargeKeys.push(key);
+          }
         }
-        if (input.wasPressed(ACTION_SHOOT) && state.ball.owner && state.ball.owner.team === state.userTeam) {
-          beginCharge(state, 'shoot');
+        if (!state.charge && heldChargeKeys.length > 0) {
+          beginCharge(state, heldChargeKeys[0]);
+        }
+        for (const [action, key] of [[ACTION_PASS, 'pass'], [ACTION_SHOOT, 'shoot']]) {
+          if (!input.isHeld(action)) {
+            const i = heldChargeKeys.indexOf(key);
+            if (i >= 0) heldChargeKeys.splice(i, 1);
+          }
         }
         if (input.wasPressed(ACTION_STEPOVER) && state.ball.owner && state.ball.owner.team === state.userTeam) {
           if (tryStepover(state)) sound.pass();
