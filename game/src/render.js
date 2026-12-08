@@ -121,11 +121,30 @@ function drawSkyAndStands(ctx, state, t) {
     for (let x = 8; x < FIELD.width - 8; x += 11) {
       const i = Math.floor(x / 11) + row * 131;
       const bounce = state.crowd > 0.6 && (i % 4 === 0) ? Math.abs(Math.sin(t * 9 + i)) * 4 * state.crowd : 0;
-      ctx.fillStyle = crowdColour(i);
+      // REAKSI TRIBUN saat gol (BRUTUS #1, 8 Des 08:44 WIB — tribun di shot
+      // gol harus BERBEDA dari kickoff): saat crowd >= 0.9 (shot gol) dan
+      // ada goalTeam, seksi di belakang gawang yang kebobolan bersorak —
+      // titik lebih terang, terangkat 8px, kedua tangan ke atas. Kickoff
+      // (crowd 0.3, goalTeam null) dan full-time tidak kena.
+      const cheering = state.crowd >= 0.9 && !!state.goalTeam
+        && (state.goalTeam === TEAM_HOME ? x > 940 : x < 340);
+      const lift = cheering ? 8 : 0;
+      ctx.fillStyle = cheering ? (i % 3 === 0 ? '#fef9c3' : '#ffffff') : crowdColour(i);
       ctx.beginPath();
-      ctx.arc(x, y - bounce - 3, 3.2, 0, Math.PI * 2);
+      ctx.arc(x, y - bounce - lift - 3, cheering ? 3.8 : 3.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillRect(x - 3, y - bounce, 6, 7);
+      ctx.fillRect(x - 3, y - bounce - lift, 6, 7);
+      if (cheering) {
+        // Kedua tangan ke atas.
+        ctx.strokeStyle = crowdColour(i);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x - 2, y - bounce - lift - 4);
+        ctx.lineTo(x - 5, y - bounce - lift - 11);
+        ctx.moveTo(x + 2, y - bounce - lift - 4);
+        ctx.lineTo(x + 5, y - bounce - lift - 11);
+        ctx.stroke();
+      }
     }
   }
   // Spanduk tribun.
@@ -372,12 +391,14 @@ function drawPlayer(ctx, p, t) {
   ctx.fill();
 
   if (p.lying) {
-    // Kiper BERLUTUT menghadap gawang, tangan menutup muka (BRUTUS B,
-    // 8 Des 08:28 WIB — ganti pose rebah "kapsul kuning" yang tidak kebaca
-    // sebagai orang). Figur TEGAK: kepala + badan + tangan + nomor terlihat,
-    // nomor digambar tanpa cermin (pola yang sama seperti nomor dada di
-    // figur berdiri). Nama di atas kepala digambar sesudah blok ini, jadi
-    // tidak ada early return di sini.
+    // Kiper BENAR-BENAR BERLUTUT (perbaikan 8 Des 09:0x WIB — cabang lama
+    // GAGAL: kepala di -54s + kaos -48s = tinggi total SAMA dengan berdiri,
+    // hanya kakinya yang beda, jadi crop-zoom parent + BRUTUS membuktikan
+    // kiper tetap terlihat berdiri. Cabang baru ini MEMENDEKKAN figur:
+    // kepala di -37s, total tinggi ~44s vs 62s berdiri (~30% lebih
+    // pendek), lutut MENYENTUH tanah, betis TERLIPAT horizontal di tanah.
+    // Nomor punggung tetap menghadap kamera (counter-scale). Nama di atas
+    // kepala ikut turun via figH (lihat nameY di bawah).
     const goalDir = p.team === TEAM_HOME ? -1 : 1; // gawang sendiri: kiri (home) / kanan (away)
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
@@ -387,29 +408,43 @@ function drawPlayer(ctx, p, t) {
     ctx.translate(pos.x, pos.y);
     ctx.scale(goalDir, 1);
     ctx.lineCap = 'round';
-    // Betis berlutut: dua garis pendek vertikal dari lutut ke tanah.
+    // Paha pendek: dari pinggul ke lutut (hampir vertikal).
     ctx.strokeStyle = '#1f2937';
     ctx.lineWidth = 5 * s;
     ctx.beginPath();
-    ctx.moveTo(-6 * s, -16 * s);
-    ctx.lineTo(-6 * s, -2 * s);
-    ctx.moveTo(6 * s, -16 * s);
-    ctx.lineTo(6 * s, -2 * s);
+    ctx.moveTo(-4 * s, -12 * s);
+    ctx.lineTo(-6 * s, -3 * s);
+    ctx.moveTo(4 * s, -12 * s);
+    ctx.lineTo(6 * s, -3 * s);
     ctx.stroke();
-    // Sepatu terlipat di belakang lutut.
+    // Betis TERLIPAT: garis horizontal di tanah, ke belakang (local -x =
+    // menjauhi gawang = ke arah tengah lapangan).
+    ctx.beginPath();
+    ctx.moveTo(-4 * s, -2 * s);
+    ctx.lineTo(-15 * s, -1 * s);
+    ctx.moveTo(4 * s, -2 * s);
+    ctx.lineTo(-7 * s, -1 * s);
+    ctx.stroke();
+    // Sepatu di ujung betis terlipat.
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
-    ctx.ellipse(-7 * s, -1 * s, 5 * s, 2.6 * s, 0, 0, Math.PI * 2);
-    ctx.ellipse(7 * s, -1 * s, 5 * s, 2.6 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(-15 * s, -1 * s, 4.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(-7 * s, -1 * s, 4.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Celana.
+    // Lutut (tempurung) MENYENTUH tanah: y -3.5s, r 3.5s -> dasar di y 0.
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath();
+    ctx.arc(-6 * s, -3.5 * s, 3.5 * s, 0, Math.PI * 2);
+    ctx.arc(6 * s, -3.5 * s, 3.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // Celana di pinggul.
     ctx.fillStyle = shorts;
-    ctx.fillRect(-7 * s, -30 * s, 14 * s, 8 * s);
-    // Badan (kaos) + outline gelap tipis.
+    ctx.fillRect(-7 * s, -15 * s, 14 * s, 6 * s);
+    // Badan (kaos) + outline gelap tipis — LEBIH PENDEK: -31s..-14s.
     ctx.fillStyle = shirt;
     ctx.strokeStyle = shirtDark;
     ctx.lineWidth = 1.5;
-    roundRect(ctx, -8 * s, -48 * s, 16 * s, 19 * s, 3 * s);
+    roundRect(ctx, -8 * s, -31 * s, 16 * s, 17 * s, 3 * s);
     ctx.fill();
     ctx.stroke();
     // Nomor — tanpa cermin (counter-scale), tegak menghadap kamera.
@@ -419,41 +454,41 @@ function drawPlayer(ctx, p, t) {
     ctx.font = `bold ${Math.max(9, 11 * s)}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(p.num), 0, -38.5 * s);
+    ctx.fillText(String(p.num), 0, -22.5 * s);
     ctx.restore();
     // Lengan tertekuk ke atas, tangan ke muka.
     ctx.strokeStyle = shirt;
     ctx.lineWidth = 4.5 * s;
     ctx.beginPath();
-    ctx.moveTo(-7 * s, -46 * s);
-    ctx.lineTo(-12 * s, -52 * s);
-    ctx.lineTo(-5 * s, -58 * s);
-    ctx.moveTo(7 * s, -46 * s);
-    ctx.lineTo(12 * s, -52 * s);
-    ctx.lineTo(5 * s, -58 * s);
+    ctx.moveTo(-7 * s, -29 * s);
+    ctx.lineTo(-12 * s, -34 * s);
+    ctx.lineTo(-5 * s, -39 * s);
+    ctx.moveTo(7 * s, -29 * s);
+    ctx.lineTo(12 * s, -34 * s);
+    ctx.lineTo(5 * s, -39 * s);
     ctx.stroke();
-    // Kepala + rambut, outline tipis.
+    // Kepala + rambut, outline tipis — pusat -37s (bukan -54s).
     ctx.fillStyle = skin;
     ctx.beginPath();
-    ctx.arc(1.5 * s, -54 * s, 6.5 * s, 0, Math.PI * 2);
+    ctx.arc(1.5 * s, -37 * s, 6.5 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.25)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = '#1f2937';
     ctx.beginPath();
-    ctx.arc(1.5 * s, -55.5 * s, 6.5 * s, Math.PI, Math.PI * 2);
+    ctx.arc(1.5 * s, -38.5 * s, 6.5 * s, Math.PI, Math.PI * 2);
     ctx.fill();
     // Kedua tangan menutup muka.
     ctx.fillStyle = skin;
     ctx.strokeStyle = 'rgba(0,0,0,0.20)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(-2.5 * s, -55 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.arc(-2.5 * s, -37 * s, 4.5 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(6 * s, -55 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.arc(6 * s, -37 * s, 4.5 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -544,7 +579,10 @@ function drawPlayer(ctx, p, t) {
   // Nama pemain DI ATAS KEPALA (v3, koreksi Hadi 8 Des 08:08 WIB — gaya
   // PS/EA FC): putih tebal + outline gelap; nama lawan sedikit lebih redup.
   // Digambar sesudah figur, di ruang layar (di luar save/restore translate).
-  const nameY = pos.y - H - 6 * s;
+  // figH: kiper berlutut tingginya ~44s (bukan 62s) — nama harus ikut turun,
+  // kalau pakai H nama melayang ~18s di atas kepala.
+  const figH = p.lying ? 44 * s : H;
+  const nameY = pos.y - figH - 6 * s;
   ctx.font = `bold ${Math.max(10, 12 * s)}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';

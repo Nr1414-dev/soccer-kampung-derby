@@ -124,7 +124,8 @@ export function stageShot(name, state) {
   if (name === 'fulltime') {
     stageCommon(state, 2, 1, 0);
     state.screen = SCREEN_OVER;
-    state.scorers = ['Budi', 'Eko'];
+    state.scorers = ['Budi', 'Eko', 'Fajar']; // 3 gol = 3 nama (BRUTUS 8 Des:
+    // Fajar pencetak 1-1 di shot 'goal' sebelumnya tidak tercantum).
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0);
     setPlayer(state, TEAM_HOME, 2, 700, 280, 1, 0);
     setPlayer(state, TEAM_HOME, 3, 660, 500, 1, 0);
