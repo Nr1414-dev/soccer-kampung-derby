@@ -332,7 +332,7 @@ function drawPitch(ctx) {
   // yang memberi suasana malam, digambar sesudah lapangan.
 }
 
-// ---- Gawang (RESKIN: top-down datar seperti referensi) ----------------
+// ---- Gawang (VERSI PERTAMA c3ce12b — dikembalikan 8 Des 2026) --------
 function goalPosts(side) {
   const gx = side === 0 ? PITCH.x : PITCH.x + PITCH.w;
   const top = project(gx, GOAL.mouthTop);
@@ -340,82 +340,53 @@ function goalPosts(side) {
   return { top, bot, gx };
 }
 
-// Gawang seperti referensi Hadi (ref-2): bingkai putih tebal + jaring
-// DALAM dengan mesh diagonal menyilang yang menjorok keluar lapangan.
-// Trapesium jaring MELEBAR ke belakang (tepi jauh lebih tinggi dari
-// mulut) seperti perspektif top-down referensi — BUKAN segitiga tipis.
-function drawGoal(ctx, side) {
+// Gawang VERSI PERTAMA (dikembalikan 8 Des 2026, dari commit c3ce12b —
+// entri Ronde 2 yang sudah disetujui Hadi). Jaring: kotak kecil yang
+// menjorok keluar lapangan; tiang + mistar putih di depan. BUKAN
+// trapesium melebar + mesh X (08b39e0, dinilai Hadi "makin ngawur").
+function drawGoalBack(ctx, side) {
   const { top, bot } = goalPosts(side);
   const dir = side === 0 ? -1 : 1;
-  const depth = 62; // seberapa jauh jaring menjorok keluar (px layar)
-  const flareTop = 30; // tepi jauh lebih tinggi dari mulut (atas)
-  const flareBot = 20; // tepi jauh lebih rendah dari mulut (bawah)
-  const farTop = { x: top.x + dir * depth, y: top.y - flareTop };
-  const farBot = { x: bot.x + dir * depth, y: bot.y + flareBot };
-  const midY = (top.y + bot.y) / 2;
-
-  // Isi jaring: putih sangat tipis.
-  ctx.fillStyle = 'rgba(248,250,252,0.10)';
+  // Jaring: kotak kecil yang menjorok keluar lapangan.
+  const depth = 30;
+  ctx.fillStyle = 'rgba(248,250,252,0.35)';
   ctx.beginPath();
   ctx.moveTo(top.x, top.y);
   ctx.lineTo(bot.x, bot.y);
-  ctx.lineTo(farBot.x, farBot.y);
-  ctx.lineTo(farTop.x, farTop.y);
+  ctx.lineTo(bot.x + dir * depth, bot.y - 6);
+  ctx.lineTo(top.x + dir * depth, top.y - 6);
   ctx.closePath();
   ctx.fill();
-
-  // Mesh diagonal menyilang (X): 4 pasang garis dari tepi atas ke tepi
-  // bawah, bersilangan — seperti jaring referensi.
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-  ctx.lineWidth = 1.2;
-  const N = 4;
-  for (let k = 0; k < N; k++) {
-    const a = k / N, b = (k + 1) / N;
-    const tA = { x: top.x + (farTop.x - top.x) * a, y: top.y + (farTop.y - top.y) * a };
-    const tB = { x: top.x + (farTop.x - top.x) * b, y: top.y + (farTop.y - top.y) * b };
-    const bA = { x: bot.x + (farBot.x - bot.x) * a, y: bot.y + (farBot.y - bot.y) * a };
-    const bB = { x: bot.x + (farBot.x - bot.x) * b, y: bot.y + (farBot.y - bot.y) * b };
-    ctx.beginPath(); ctx.moveTo(tA.x, tA.y); ctx.lineTo(bB.x, bB.y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(tB.x, tB.y); ctx.lineTo(bA.x, bA.y); ctx.stroke();
-  }
-  // Garis melintang (sejajar mulut) — lapisan kedalaman jaring.
   ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  for (const f of [0.35, 0.65]) {
-    const tx = top.x + (farTop.x - top.x) * f, ty = top.y + (farTop.y - top.y) * f;
-    const bx = bot.x + (farBot.x - bot.x) * f, by = bot.y + (farBot.y - bot.y) * f;
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(bx, by); ctx.stroke();
-  }
-  // Chevron bersarang (V mengarah keluar) — 3 buah.
-  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-  ctx.lineWidth = 1.5;
-  for (const f of [0.3, 0.55, 0.8]) {
-    const tx = top.x + (farTop.x - top.x) * f, ty = top.y + (farTop.y - top.y) * f;
-    const bx = bot.x + (farBot.x - bot.x) * f, by = bot.y + (farBot.y - bot.y) * f;
-    const ax = top.x + dir * depth * Math.min(1, f + 0.14);
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const f = i / 4;
     ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(ax, midY);
-    ctx.lineTo(bx, by);
+    ctx.moveTo(top.x + (bot.x - top.x) * f, top.y + (bot.y - top.y) * f);
+    ctx.lineTo(top.x + (bot.x - top.x) * f + dir * depth, top.y + (bot.y - top.y) * f - 6);
     ctx.stroke();
   }
-  // Bingkai: mulut + tepi atas/bawah + tepi jauh, putih tebal.
+}
+
+function drawGoalFront(ctx, side) {
+  const { top, bot } = goalPosts(side);
+  const hTop = 38 * top.s;
+  const hBot = 38 * bot.s;
   ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 4.5;
-  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  // Tiang.
   ctx.beginPath();
   ctx.moveTo(top.x, top.y);
-  ctx.lineTo(bot.x, bot.y);
-  ctx.moveTo(top.x, top.y);
-  ctx.lineTo(farTop.x, farTop.y);
-  ctx.lineTo(farBot.x, farBot.y);
-  ctx.lineTo(bot.x, bot.y);
+  ctx.lineTo(top.x, top.y - hTop);
+  ctx.moveTo(bot.x, bot.y);
+  ctx.lineTo(bot.x, bot.y - hBot);
   ctx.stroke();
-  // Tiang (post caps).
-  ctx.fillStyle = '#f8fafc';
+  // Mistar.
   ctx.beginPath();
-  ctx.arc(top.x, top.y, 5, 0, Math.PI * 2);
-  ctx.arc(bot.x, bot.y, 5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(top.x, top.y - hTop);
+  ctx.lineTo(bot.x, bot.y - hBot);
+  ctx.stroke();
 }
 
 // ---- Pemain: figur utuh ---------------------------------------------------
@@ -1373,14 +1344,16 @@ export function createRenderer(canvas) {
     drawSkyAndStands(ctx, state, t);
     drawPitch(ctx);
     drawLightBeams(ctx);
+    drawGoalBack(ctx, 0);
+    drawGoalBack(ctx, 1);
     const items = [...state.players.map((p) => ({ y: p.y, kind: 'p', p })), { y: state.ball.y, kind: 'b' }];
     items.sort((a, b) => a.y - b.y);
     for (const it of items) {
       if (it.kind === 'p') drawPlayer(ctx, it.p, t);
       else drawBall(ctx, state.ball);
     }
-    drawGoal(ctx, 0);
-    drawGoal(ctx, 1);
+    drawGoalFront(ctx, 0);
+    drawGoalFront(ctx, 1);
     drawScoreBug(ctx, state);
     if (state.screen === SCREEN_PLAY) {
       drawHud(ctx, state);
