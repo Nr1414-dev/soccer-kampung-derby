@@ -86,7 +86,7 @@ export const PALETTE = {
 export const FORMATIONS = [
   { id: 'balanced', name: '2-2 SEIMBANG', style: 'Seimbang', desc: '2 bek · 2 penyerang — main aman di semua lini' },
   { id: 'diamond', name: '1-2-1 DIAMOND', style: 'Kontrol tengah', desc: '1 bek · 2 gelandang · 1 striker' },
-  { id: 'attack', name: '1-3 MENYERANG', style: 'Serang habis-habisan', desc: '1 bek · 3 penyerang — gol atau gol' },
+  { id: 'attack', name: '1-3 MENYERANG', style: 'Serang habis-habisan', desc: '1 bek · 3 penyerang — gol atau kebobolan' },
   { id: 'defend', name: '3-1 BERTAHAN', style: 'Parkir bus', desc: '3 bek · 1 striker — sulit ditembus' },
 ];
 
