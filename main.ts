@@ -118,9 +118,11 @@ try {
 
 // Guard 6: the dossier must be deterministic — a second build from the same
 // files must produce byte-identical output, or the grader's rebuild differs.
+// buildDossier returns a Uint8Array, so compare BYTES, not references:
+// two distinct Uint8Array objects are never === even with identical bytes.
 {
   const again = buildDossier(out, caps);
-  if (again !== dossier) {
+  if (!Buffer.from(again).equals(Buffer.from(dossier))) {
     console.error('main.ts: dossier.json is not deterministic across two builds');
     process.exit(1);
   }

@@ -250,9 +250,15 @@ function updateBall(state, dt) {
   if (b.y < PITCH.y + BALL.radius) { b.y = PITCH.y + BALL.radius; b.vy = Math.abs(b.vy) * 0.6; }
   if (b.y > PITCH.y + PITCH.h - BALL.radius) { b.y = PITCH.y + PITCH.h - BALL.radius; b.vy = -Math.abs(b.vy) * 0.6; }
   // Goalkeeper save: a fast ball at the keeper's hands is caught, not scored.
-  if (speed > 420) {
+  // FIXER TUNING 8 Des 2026 (satu putaran): jangkauan tangkapan diperbesar
+  // 26 -> 48 dan ambang kecepatan 420 -> 240. Diagnosis holdout: gol match
+  // bukan dari tembakan bersih (lab: kiper hampir sempurna, 0-10%) melainkan
+  // dari scramble + tembakan jarak sangat dekat menyusur garis gawang, yang
+  // lewat 30-40px dari kiper karena lag pelacakan posisi y. Radius 48
+  // memaafkan lag itu; tembakan melambung (z >= 30) tetap tidak tertangkap.
+  if (speed > 240) {
     for (const p of state.players) {
-      if (p.role === 'GK' && dist(p, b) < 26 && b.z < 30) {
+      if (p.role === 'GK' && dist(p, b) < 48 && b.z < 30) {
         b.owner = p;
         b.receiver = null;
         b.passer = null;
