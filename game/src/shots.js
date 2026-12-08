@@ -158,6 +158,14 @@ export function stageShot(name, state) {
     state.screen = SCREEN_OVER;
     state.scorers = ['Budi', 'Eko', 'Fajar']; // 3 gol = 3 nama (BRUTUS 8 Des:
     // Fajar pencetak 1-1 di shot 'goal' sebelumnya tidak tercantum).
+    // Timeline gol (elapsed detik sejak kick-off, konsisten dengan shot
+    // gol lama: Budi 01:23 tersisa = 37 dtk, Fajar 00:35 tersisa = 85 dtk,
+    // Eko gol penentu di akhir laga).
+    state.goalEvents = [
+      { name: 'Budi', team: TEAM_HOME, elapsed: 37 },
+      { name: 'Fajar', team: TEAM_AWAY, elapsed: 85 },
+      { name: 'Eko', team: TEAM_HOME, elapsed: 102 },
+    ];
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0, 70);
     setPlayer(state, TEAM_HOME, 2, 700, 280, 1, 0, 58);
     setPlayer(state, TEAM_HOME, 3, 660, 500, 1, 0, 65);
@@ -172,10 +180,11 @@ export function stageShot(name, state) {
     state.ball.vx = 0; state.ball.vy = 0;
     state.stats.passes = 14; state.stats.shots = 8; state.stats.tackles = 11;
     // Statistik PER TIM (final): Harimau 2 gol, Elang 1 gol — kedua tim
-    // kebaca di tabel statistik layar full-time.
+    // kebaca di tabel statistik layar full-time. Penguasaan bola dipanggung
+    // 55/45 (66 dtk vs 54 dtk dari 120 dtk match) — wajar untuk tim menang.
     state.statsTeam = {
-      home: { passes: 14, shots: 8, tackles: 11, goals: 2 },
-      away: { passes: 11, shots: 6, tackles: 8, goals: 1 },
+      home: { passes: 14, shots: 8, tackles: 11, goals: 2, possession: 66 },
+      away: { passes: 11, shots: 6, tackles: 8, goals: 1, possession: 54 },
     };
     return { screen: SCREEN_OVER, best: state.best };
   }

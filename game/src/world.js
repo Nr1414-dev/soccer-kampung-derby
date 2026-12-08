@@ -117,6 +117,9 @@ export function createWorld(random) {
     goalTeam: null,
     goalScorer: null,
     scorers: [],
+    // Riwayat gol untuk timeline layar full-time: { name, team, elapsed }
+    // (elapsed = detik sejak kick-off, 0..120).
+    goalEvents: [],
     celebrate: 0,
     confetti: [],
     crowd: 0.25,
@@ -124,8 +127,8 @@ export function createWorld(random) {
     // Statistik PER TIM (8 Des 2026 — layar full-time): supaya kedua tim
     // kebaca di statistik akhir, bukan cuma total gabungan.
     statsTeam: {
-      home: { passes: 0, shots: 0, tackles: 0, goals: 0 },
-      away: { passes: 0, shots: 0, tackles: 0, goals: 0 },
+      home: { passes: 0, shots: 0, tackles: 0, goals: 0, possession: 0 },
+      away: { passes: 0, shots: 0, tackles: 0, goals: 0, possession: 0 },
     },
     events: [],
     random,
@@ -257,7 +260,11 @@ function awardGoal(state, team) {
   const scorer = state.ball.shooter && state.ball.shooter.team === team
     ? state.ball.shooter.name : null;
   state.goalScorer = scorer;
-  if (scorer) state.scorers.push(scorer);
+  if (scorer) {
+    state.scorers.push(scorer);
+    // Catat menit gol untuk timeline full-time (elapsed detik sejak kick-off).
+    state.goalEvents.push({ name: scorer, team, elapsed: MATCH_SECONDS - state.clock });
+  }
   state.goalBanner = 2.2;
   state.celebrate = 1.5;
   state.crowd = 1;
@@ -575,6 +582,11 @@ export function updateWorld(state, input, dt, sound) {
   }
   const beforeGoals = state.stats.goals;
   updateBall(state, dt);
+  // Penguasaan bola (8 Des 2026 — statistik full-time): tiap tick dicatat
+  // ke tim yang membawa bola, atau tim terakhir yang menyentuhnya saat bola
+  // lepas/rebound. Hanya dicatat, tidak mengubah AI atau keseimbangan.
+  const possTeam = state.ball.owner ? state.ball.owner.team : state.ball.lastTouch;
+  if (possTeam) teamStats(state, possTeam).possession += dt;
   if (state.stats.goals > beforeGoals && sound) {
     sound.cheer();
     sound.whistle(false);
@@ -599,10 +611,12 @@ export function startMatch(state) {
     state.statsTeam[k].shots = 0;
     state.statsTeam[k].tackles = 0;
     state.statsTeam[k].goals = 0;
+    state.statsTeam[k].possession = 0;
   }
   state.goalBanner = 0;
   state.goalScorer = null;
   state.scorers = [];
+  state.goalEvents = [];
   state.celebrate = 0;
   state.confetti = [];
   state.crowd = 0.25;

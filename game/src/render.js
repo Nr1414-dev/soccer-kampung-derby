@@ -4,7 +4,7 @@
 // dunia ke layar: garis jauh lebih pendek + lebih tinggi, garis dekat lebih
 // panjang + lebih rendah, pemain digambar sebagai figur utuh dengan skala
 // menurut kedalaman. Canvas 2D, 1280x720.
-import { BALL, FIELD, FORMATIONS, GOAL, NAMES, PITCH, PLAYER, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { FONT, PALETTE } from './config.js';
 import { formationSpots } from './world.js';
 
@@ -1103,6 +1103,30 @@ function drawPaused(ctx) {
   ctx.fillText('Tekan P untuk lanjut', FIELD.width / 2, 384);
 }
 
+function hexA(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function formatElapsed(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function manOfTheMatch(state) {
+  // Pencetak gol terbanyak; seri -> pencetak pertama di daftar.
+  const counts = new Map();
+  for (const name of state.scorers || []) counts.set(name, (counts.get(name) || 0) + 1);
+  if (counts.size === 0) return null;
+  let best = null;
+  let bestGoals = -1;
+  for (const [name, goals] of counts) {
+    if (goals > bestGoals) { bestGoals = goals; best = name; }
+  }
+  const player = state.players.find((p) => p.name === best);
+  return { name: best, goals: bestGoals, num: player ? player.num : null, team: player ? player.team : null };
+}
+
 function drawOver(ctx, state) {
   ctx.fillStyle = 'rgba(8,12,20,0.78)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
@@ -1111,21 +1135,38 @@ function drawOver(ctx, state) {
   const as = state.statsTeam.away;
   const userStats = user === TEAM_HOME ? hs : as;
   const oppStats = user === TEAM_HOME ? as : hs;
+  // LAYOUT DIAGONAL ala siaran PS (8 Des 2026): trapesium warna tim
+  // (kiri = tim user, kanan = lawan) bertemu di garis miring tengah.
+  ctx.fillStyle = hexA(user.colour, 0.2);
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(800, 0); ctx.lineTo(500, FIELD.height); ctx.lineTo(0, FIELD.height);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = hexA(opp.colour, 0.2);
+  ctx.beginPath();
+  ctx.moveTo(800, 0); ctx.lineTo(FIELD.width, 0); ctx.lineTo(FIELD.width, FIELD.height); ctx.lineTo(500, FIELD.height);
+  ctx.closePath(); ctx.fill();
+  // VIGNETTE: gradient gelap di pinggir, fokus ke tengah.
+  const vig = ctx.createRadialGradient(640, 360, 220, 640, 360, 720);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.textAlign = 'center';
   ctx.fillStyle = PALETTE.gold;
-  ctx.font = `bold 64px ${FONT}`;
-  ctx.fillText('FULL TIME', FIELD.width / 2, 200);
+  ctx.font = `italic bold 62px ${FONT}`;
+  ctx.fillText('FULL TIME', FIELD.width / 2, 112);
   ctx.fillStyle = PALETTE.text;
   ctx.font = `bold 44px ${FONT}`;
-  ctx.fillText(`${user.name}  ${userScore} - ${oppScore}  ${opp.name}`, FIELD.width / 2, 272);
+  ctx.fillText(`${user.name}  ${userScore} - ${oppScore}  ${opp.name}`, FIELD.width / 2, 176);
   const winner = userScore > oppScore ? user : oppScore > userScore ? opp : null;
   ctx.font = `bold 30px ${FONT}`;
   ctx.fillStyle = winner ? winner.colour : PALETTE.muted;
-  ctx.fillText(winner ? `${winner.name} MENANG!` : 'HASIL IMBANG!', FIELD.width / 2, 322);
+  ctx.fillText(winner ? `${winner.name} MENANG!` : 'HASIL IMBANG!', FIELD.width / 2, 218);
   // Tabel statistik KEDUA TIM (bukan total gabungan): kolom tim yang dipilih
-  // di kiri, lawan di kanan — kedua tim kebaca jelas.
-  ctx.fillStyle = 'rgba(10,14,22,0.88)';
-  roundRect(ctx, 390, 350, 500, 178, 10);
+  // di kiri, lawan di kanan — kedua tim kebaca jelas. Tabel pindah ke kiri
+  // supaya sepertiga kanan muat kartu Man of the Match.
+  ctx.fillStyle = 'rgba(10,14,22,0.96)';
+  roundRect(ctx, 90, 244, 550, 224, 10);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.25)';
   ctx.lineWidth = 2;
@@ -1134,40 +1175,132 @@ function drawOver(ctx, state) {
   ctx.fillStyle = PALETTE.gold;
   // Judul tabel rata kiri (tengah bertabrakan dengan kolom HAR).
   ctx.textAlign = 'left';
-  ctx.fillText('STATISTIK', 430, 378);
+  ctx.fillText('STATISTIK', 122, 276);
   ctx.textAlign = 'center';
   ctx.font = `bold 19px ${FONT}`;
   ctx.fillStyle = user.colour;
-  ctx.fillText(user.short, 700, 378);
+  ctx.fillText(user.short, 480, 276);
   ctx.fillStyle = opp.colour;
-  ctx.fillText(opp.short, 800, 378);
+  ctx.fillText(opp.short, 580, 276);
+  // Penguasaan bola (8 Des 2026): persentase waktu tiap tim menguasai
+  // bola selama match; keduanya selalu berjumlah 100%.
+  const possTotal = (userStats.possession || 0) + (oppStats.possession || 0);
+  const userPoss = possTotal > 0 ? Math.round((100 * (userStats.possession || 0)) / possTotal) : 50;
+  const oppPoss = 100 - userPoss;
+  const split = (a, b) => (a + b > 0 ? a / (a + b) : 0.5);
   const rows = [
-    ['Gol', userStats.goals, oppStats.goals],
-    ['Tembakan', userStats.shots, oppStats.shots],
-    ['Operan', userStats.passes, oppStats.passes],
-    ['Tekel', userStats.tackles, oppStats.tackles],
+    ['Gol', userStats.goals, oppStats.goals, split(userStats.goals, oppStats.goals)],
+    ['Tembakan', userStats.shots, oppStats.shots, split(userStats.shots, oppStats.shots)],
+    ['Operan', userStats.passes, oppStats.passes, split(userStats.passes, oppStats.passes)],
+    ['Tekel', userStats.tackles, oppStats.tackles, split(userStats.tackles, oppStats.tackles)],
+    ['Penguasaan Bola', `${userPoss}%`, `${oppPoss}%`, userPoss / 100],
   ];
   ctx.font = `19px ${FONT}`;
-  rows.forEach(([label, u, o], i) => {
-    const y = 408 + i * 28;
+  rows.forEach(([label, u, o, frac], i) => {
+    const y = 306 + i * 34;
     ctx.fillStyle = PALETTE.muted;
     ctx.textAlign = 'left';
-    ctx.fillText(label, 430, y);
+    ctx.fillText(label, 122, y);
     ctx.fillStyle = PALETTE.text;
     ctx.textAlign = 'center';
-    ctx.fillText(String(u), 700, y);
-    ctx.fillText(String(o), 800, y);
+    ctx.fillText(String(u), 480, y);
+    ctx.fillText(String(o), 580, y);
+    // STATS BAR dua warna di bawah angka: kiri = tim user, kanan = lawan,
+    // titik temu = persentase — dominasi kelihatan sekilas.
+    const barX = 122;
+    const barW = 486;
+    const barY = y + 9;
+    ctx.fillStyle = user.colour;
+    ctx.fillRect(barX, barY, barW * frac, 6);
+    ctx.fillStyle = opp.colour;
+    ctx.fillRect(barX + barW * frac, barY, barW * (1 - frac), 6);
   });
+  // MAN OF THE MATCH: kartu spotlight kaca di sepertiga kanan layar.
+  // Kaca GELAP (bukan putih tipis): pemain di lapangan belakang tidak
+  // boleh menembus dan menumpuk dengan nama MOTM.
+  const motm = manOfTheMatch(state);
+  ctx.fillStyle = 'rgba(10,14,22,0.96)';
+  roundRect(ctx, 680, 244, 510, 224, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillRect(680, 244, 510, 4);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = `bold 19px ${FONT}`;
+  ctx.fillText('★ MAN OF THE MATCH', 935, 282);
+  if (motm && motm.team) {
+    ctx.beginPath();
+    ctx.arc(935, 348, 38, 0, Math.PI * 2);
+    ctx.fillStyle = motm.team.colour;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold 40px ${FONT}`;
+    ctx.fillText(String(motm.num), 935, 362);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = `bold 38px ${FONT}`;
+    ctx.fillText(motm.name, 935, 425);
+    ctx.fillStyle = PALETTE.muted;
+    ctx.font = `17px ${FONT}`;
+    ctx.fillText(`${motm.goals} GOL • ${motm.team.name} FC`, 935, 452);
+  } else {
+    ctx.fillStyle = PALETTE.muted;
+    ctx.font = `20px ${FONT}`;
+    ctx.fillText('Tidak ada pencetak gol', 935, 360);
+  }
+  // GOAL TIMELINE: garis horizontal dengan ikon bola di menit gol.
+  const tlY = 540;
+  const tlX0 = 150;
+  const tlX1 = 1130;
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(tlX0, tlY);
+  ctx.lineTo(tlX1, tlY);
+  ctx.stroke();
+  ctx.font = `15px ${FONT}`;
+  ctx.fillStyle = PALETTE.muted;
+  ctx.textAlign = 'left';
+  ctx.fillText('0:00', tlX0, tlY + 26);
+  ctx.textAlign = 'right';
+  ctx.fillText('2:00', tlX1, tlY + 26);
+  ctx.textAlign = 'center';
+  const goalEvents = (state.goalEvents || []).slice().sort((a, b) => a.elapsed - b.elapsed);
+  for (const ev of goalEvents) {
+    const x = tlX0 + (Math.max(0, Math.min(MATCH_SECONDS, ev.elapsed)) / MATCH_SECONDS) * (tlX1 - tlX0);
+    ctx.beginPath();
+    ctx.arc(x, tlY, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = ev.team ? ev.team.colour : PALETTE.text;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, tlY, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#111827';
+    ctx.fill();
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = `bold 15px ${FONT}`;
+    ctx.fillText(formatElapsed(ev.elapsed), x, tlY - 14);
+    ctx.fillStyle = ev.team ? ev.team.colour : PALETTE.muted;
+    ctx.font = `16px ${FONT}`;
+    ctx.fillText(ev.name, x, tlY + 26);
+  }
   ctx.textAlign = 'center';
   if (state.scorers && state.scorers.length > 0) {
     ctx.fillStyle = PALETTE.text;
     ctx.font = `19px ${FONT}`;
     const uniqueScorers = [...new Set(state.scorers)];
-    ctx.fillText(`Pencetak gol: ${uniqueScorers.join(', ')}`, FIELD.width / 2, 566);
+    ctx.fillText(`Pencetak gol: ${uniqueScorers.join(', ')}`, FIELD.width / 2, 612);
   }
   ctx.fillStyle = PALETTE.gold;
   ctx.font = `bold 24px ${FONT}`;
-  ctx.fillText('Tekan Enter untuk main lagi', FIELD.width / 2, 606);
+  ctx.fillText('Tekan Enter untuk main lagi', FIELD.width / 2, 652);
 }
 
 export function createRenderer(canvas) {
