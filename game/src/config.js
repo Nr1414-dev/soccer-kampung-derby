@@ -28,6 +28,19 @@ export const PLAYER = {
   dribbleOffset: 28,
 };
 
+// STAMINA (RONDE 3, 8 Des 2026 — kritik #2 Gemini: tidak ada stamina).
+// Sprint (>200) menguras 5/detik; di bawah itu stamina pulih 5/detik
+// (jalan pelan/diam). Habis (0) = pemain melambat ke 55% sampai pulih
+// di atas 30 (hysteresis, bukan on/off di 0).
+export const STAMINA = {
+  max: 100,
+  sprintSpeed: 200,
+  drain: 5,
+  regen: 5,
+  slowFactor: 0.55,
+  recoverAt: 30,
+};
+
 export const BALL = {
   radius: 12,
   friction: 0.985,

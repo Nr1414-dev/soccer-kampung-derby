@@ -1,7 +1,7 @@
 // Kampung Derby simulation: 5v5 top-down soccer on a fixed pitch.
 // Harimau (red) defends the left goal and attacks right; Elang (blue) the
 // reverse. One match lasts MATCH_SECONDS; the clock only runs in play.
-import { AI, BALL, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { AI, BALL, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
 
 export const EVENT_GOAL = 'goal';
 export const EVENT_OVER = 'over';
@@ -30,6 +30,7 @@ function makePlayer(team, spot) {
     x: spot.x, y: spot.y, homeX: spot.x, homeY: spot.y,
     vx: 0, vy: 0, fx: team === TEAM_HOME ? 1 : -1, fy: 0,
     tackleCd: 0, shootCd: 0, passCd: 0, receiveCd: 0, controlled: false, celebrate: false, lying: false,
+    stamina: STAMINA.max, exhausted: false,
   };
 }
 
@@ -39,6 +40,7 @@ function resetPositions(state, kickoffTeam) {
     const spot = spots.find((s) => s.role === p.role && s.num === p.num);
     p.x = spot.x; p.y = spot.y; p.homeX = spot.x; p.homeY = spot.y;
     p.vx = 0; p.vy = 0; p.tackleCd = 0; p.shootCd = 0; p.passCd = 0; p.celebrate = false; p.lying = false;
+    p.stamina = STAMINA.max; p.exhausted = false;
     p.fx = p.team === TEAM_HOME ? 1 : -1; p.fy = 0;
   }
   const kicker = state.players.find((p) => p.team === kickoffTeam && p.num === 10);
@@ -316,6 +318,20 @@ function updateBall(state, dt) {
   }
 }
 
+function staminaFactor(p) {
+  return p.exhausted ? STAMINA.slowFactor : 1;
+}
+
+function updateStamina(p, dt) {
+  // Sprint menguras, selain itu pulih. Kehabisan = melambat sampai pulih.
+  const sp = Math.hypot(p.vx, p.vy);
+  if (sp > STAMINA.sprintSpeed) p.stamina -= STAMINA.drain * dt;
+  else p.stamina += STAMINA.regen * dt;
+  p.stamina = Math.max(0, Math.min(STAMINA.max, p.stamina));
+  if (p.stamina <= 0) p.exhausted = true;
+  else if (p.stamina >= STAMINA.recoverAt) p.exhausted = false;
+}
+
 function steer(p, tx, ty, maxSpeed, dt) {
   const dx = tx - p.x;
   const dy = ty - p.y;
@@ -324,7 +340,7 @@ function steer(p, tx, ty, maxSpeed, dt) {
     p.vx *= 0.8; p.vy *= 0.8;
     return;
   }
-  const sp = Math.min(maxSpeed, d * 4);
+  const sp = Math.min(maxSpeed * staminaFactor(p), d * 4);
   p.vx += ((dx / d) * sp - p.vx) * Math.min(1, dt * 8);
   p.vy += ((dy / d) * sp - p.vy) * Math.min(1, dt * 8);
   if (Math.hypot(p.vx, p.vy) > 12) {
@@ -427,7 +443,7 @@ function updateControlled(state, input, dt) {
   const p = state.controlled;
   if (!p) return;
   const axis = input.axis();
-  let speed = PLAYER.walkSpeed;
+  let speed = PLAYER.walkSpeed * staminaFactor(p);
   if (state.ball.owner === p) speed *= 0.88;
   const len = Math.hypot(axis.x, axis.y) || 1;
   const tx = (axis.x / len) * speed;
@@ -493,6 +509,7 @@ export function updateWorld(state, input, dt, sound) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     clampToPitch(p);
+    updateStamina(p, dt);
   }
   const beforeGoals = state.stats.goals;
   updateBall(state, dt);

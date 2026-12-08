@@ -6,11 +6,16 @@ import { SCREEN_OVER, SCREEN_PLAY } from './render.js';
 
 const CENTRE = { x: PITCH.x + PITCH.w / 2, y: PITCH.y + PITCH.h / 2 };
 
-function setPlayer(state, team, num, x, y, fx, fy) {
+function setPlayer(state, team, num, x, y, fx, fy, stamina = 100) {
   const p = state.players.find((q) => q.team === team && q.num === num);
   p.x = x; p.y = y; p.vx = 0; p.vy = 0;
   p.fx = fx; p.fy = fy;
   p.celebrate = false; p.lying = false;
+  // STAMINA (RONDE 3): nilai panggung per shot — momen yang diambil
+  // sudah di tengah/akhir laga, jadi bar stamina sebagian berkurang
+  // (pemain baru sprint), bukan semua penuh. Mekaniknya sendiri hidup
+  // di world.js; ini hanya memilih momennya, sama seperti skor/jam.
+  p.stamina = stamina; p.exhausted = false;
   return p;
 }
 
@@ -44,13 +49,13 @@ export function stageShot(name, state) {
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0);
     setPlayer(state, TEAM_HOME, 2, CENTRE.x - 260, CENTRE.y - 150, 1, 0);
     setPlayer(state, TEAM_HOME, 3, CENTRE.x - 260, CENTRE.y + 150, 1, 0);
-    setPlayer(state, TEAM_HOME, 9, CENTRE.x + 120, CENTRE.y - 90, 1, 0);
-    const kicker = setPlayer(state, TEAM_HOME, 10, CENTRE.x - 24, CENTRE.y + 10, 1, 0);
+    setPlayer(state, TEAM_HOME, 9, CENTRE.x + 120, CENTRE.y - 90, 1, 0, 88);
+    const kicker = setPlayer(state, TEAM_HOME, 10, CENTRE.x - 24, CENTRE.y + 10, 1, 0, 82);
     setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0);
     setPlayer(state, TEAM_AWAY, 2, CENTRE.x + 260, CENTRE.y - 150, -1, 0);
     setPlayer(state, TEAM_AWAY, 3, CENTRE.x + 260, CENTRE.y + 150, -1, 0);
-    setPlayer(state, TEAM_AWAY, 9, CENTRE.x - 120, CENTRE.y - 90, -1, 0);
-    setPlayer(state, TEAM_AWAY, 10, CENTRE.x - 120, CENTRE.y + 90, -1, 0);
+    setPlayer(state, TEAM_AWAY, 9, CENTRE.x - 120, CENTRE.y - 90, -1, 0, 94);
+    setPlayer(state, TEAM_AWAY, 10, CENTRE.x - 120, CENTRE.y + 90, -1, 0, 90);
     state.ball.x = CENTRE.x; state.ball.y = CENTRE.y;
     state.ball.vx = 0; state.ball.vy = 0;
     state.ball.owner = kicker;
@@ -61,17 +66,17 @@ export function stageShot(name, state) {
     // COVER: momen gol Harimau yang di-freeze — banner GOOOL!, kilau emas,
     // bola di dalam gawang, pencetak gol tangan ke atas, kiper berlutut.
     stageCommon(state, 1, 0, 83);
-    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y + 20, 1, 0);
-    setPlayer(state, TEAM_HOME, 2, 700, 260, 1, 0);
-    setPlayer(state, TEAM_HOME, 3, 640, 520, 1, 0);
-    setPlayer(state, TEAM_HOME, 9, 980, 250, 1, -0.2);
-    const hero = setPlayer(state, TEAM_HOME, 10, 1100, 400, -1, -0.3);
+    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y + 20, 1, 0, 92);
+    setPlayer(state, TEAM_HOME, 2, 700, 260, 1, 0, 90);
+    setPlayer(state, TEAM_HOME, 3, 640, 520, 1, 0, 84);
+    setPlayer(state, TEAM_HOME, 9, 980, 250, 1, -0.2, 74);
+    const hero = setPlayer(state, TEAM_HOME, 10, 1100, 400, -1, -0.3, 58);
     hero.celebrate = true;
-    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 70, CENTRE.y + 40, -1, 0).lying = true;
-    setPlayer(state, TEAM_AWAY, 2, 900, 300, -1, 0.3);
-    setPlayer(state, TEAM_AWAY, 3, 830, 520, -1, -0.2);
-    setPlayer(state, TEAM_AWAY, 9, 620, 300, -1, 0.2);
-    setPlayer(state, TEAM_AWAY, 10, 560, 470, -1, 0);
+    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 70, CENTRE.y + 40, -1, 0, 66).lying = true;
+    setPlayer(state, TEAM_AWAY, 2, 900, 300, -1, 0.3, 80);
+    setPlayer(state, TEAM_AWAY, 3, 830, 520, -1, -0.2, 88);
+    setPlayer(state, TEAM_AWAY, 9, 620, 300, -1, 0.2, 78);
+    setPlayer(state, TEAM_AWAY, 10, 560, 470, -1, 0, 86);
     // Bola di dalam gawang kanan, baru saja melewati garis.
     state.ball.x = PITCH.x + PITCH.w - 16; state.ball.y = CENTRE.y - 12; state.ball.z = 0;
     state.ball.vx = 90; state.ball.vy = -30; state.ball.vz = 0;
@@ -96,17 +101,17 @@ export function stageShot(name, state) {
     // Varian kedua: gol BALASAN Elang di gawang kiri — bukan duplikat cover.
     // Skor 1-1, jam 00:35, pencetak gol biru merayakan, kiper Harimau jatuh.
     stageCommon(state, 1, 1, 35);
-    setPlayer(state, TEAM_HOME, 1, PITCH.x + 70, CENTRE.y - 30, 1, 0).lying = true;
-    setPlayer(state, TEAM_HOME, 2, 420, 280, 1, 0);
-    setPlayer(state, TEAM_HOME, 3, 480, 500, 1, 0);
-    setPlayer(state, TEAM_HOME, 9, 700, 300, 1, 0);
-    setPlayer(state, TEAM_HOME, 10, 760, 430, 1, 0);
-    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0);
-    setPlayer(state, TEAM_AWAY, 2, 380, 260, -1, 0);
-    setPlayer(state, TEAM_AWAY, 3, 460, 520, -1, 0);
-    const scorer = setPlayer(state, TEAM_AWAY, 9, 190, 330, 1, 0.3);
+    setPlayer(state, TEAM_HOME, 1, PITCH.x + 70, CENTRE.y - 30, 1, 0, 62).lying = true;
+    setPlayer(state, TEAM_HOME, 2, 420, 280, 1, 0, 90);
+    setPlayer(state, TEAM_HOME, 3, 480, 500, 1, 0, 86);
+    setPlayer(state, TEAM_HOME, 9, 700, 300, 1, 0, 80);
+    setPlayer(state, TEAM_HOME, 10, 760, 430, 1, 0, 70);
+    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0, 92);
+    setPlayer(state, TEAM_AWAY, 2, 380, 260, -1, 0, 88);
+    setPlayer(state, TEAM_AWAY, 3, 460, 520, -1, 0, 84);
+    const scorer = setPlayer(state, TEAM_AWAY, 9, 190, 330, 1, 0.3, 55);
     scorer.celebrate = true;
-    setPlayer(state, TEAM_AWAY, 10, 560, 460, -1, 0);
+    setPlayer(state, TEAM_AWAY, 10, 560, 460, -1, 0, 78);
     state.ball.x = PITCH.x + 16; state.ball.y = CENTRE.y + 8; state.ball.z = 0;
     state.ball.vx = -90; state.ball.vy = 30; state.ball.vz = 0;
     state.ball.trail = [{ x: 220, y: 380 }, { x: 190, y: 372 }, { x: 165, y: 366 }];
@@ -126,16 +131,16 @@ export function stageShot(name, state) {
     state.screen = SCREEN_OVER;
     state.scorers = ['Budi', 'Eko', 'Fajar']; // 3 gol = 3 nama (BRUTUS 8 Des:
     // Fajar pencetak 1-1 di shot 'goal' sebelumnya tidak tercantum).
-    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0);
-    setPlayer(state, TEAM_HOME, 2, 700, 280, 1, 0);
-    setPlayer(state, TEAM_HOME, 3, 660, 500, 1, 0);
-    setPlayer(state, TEAM_HOME, 9, 980, 300, 1, 0);
-    setPlayer(state, TEAM_HOME, 10, 900, 420, 1, 0);
-    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0);
-    setPlayer(state, TEAM_AWAY, 2, 800, 300, -1, 0);
-    setPlayer(state, TEAM_AWAY, 3, 760, 500, -1, 0);
-    setPlayer(state, TEAM_AWAY, 9, 600, 320, -1, 0);
-    setPlayer(state, TEAM_AWAY, 10, 560, 460, -1, 0);
+    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0, 70);
+    setPlayer(state, TEAM_HOME, 2, 700, 280, 1, 0, 58);
+    setPlayer(state, TEAM_HOME, 3, 660, 500, 1, 0, 65);
+    setPlayer(state, TEAM_HOME, 9, 980, 300, 1, 0, 60);
+    setPlayer(state, TEAM_HOME, 10, 900, 420, 1, 0, 52);
+    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0, 72);
+    setPlayer(state, TEAM_AWAY, 2, 800, 300, -1, 0, 62);
+    setPlayer(state, TEAM_AWAY, 3, 760, 500, -1, 0, 66);
+    setPlayer(state, TEAM_AWAY, 9, 600, 320, -1, 0, 55);
+    setPlayer(state, TEAM_AWAY, 10, 560, 460, -1, 0, 48);
     state.ball.x = CENTRE.x; state.ball.y = CENTRE.y;
     state.ball.vx = 0; state.ball.vy = 0;
     state.stats.passes = 14; state.stats.shots = 8; state.stats.tackles = 11;

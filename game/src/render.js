@@ -31,7 +31,10 @@ function project(wx, wy) {
   const y = FAR_Y + (NEAR_Y - FAR_Y) * Math.pow(t, 1.06);
   const half = FAR_HALF + (NEAR_HALF - FAR_HALF) * t;
   const x = 640 + (wx - 640) * (half / (PITCH.w / 2));
-  const s = 0.66 + 0.46 * t;
+  // RONDE 3 (8 Des 2026): skala 0.80-1.30 (lama 0.66-1.12, +~20%) —
+  // kritik #1 Gemini: pemain sisi jauh cuma ~35px. Hanya s yang berubah;
+  // proyeksi x/y TIDAK berubah, jadi kedua gawang tetap di tempatnya.
+  const s = 0.80 + 0.50 * t;
   return { x, y, s, t };
 }
 
@@ -597,6 +600,23 @@ function drawPlayer(ctx, p, t) {
   ctx.strokeText(p.name.toUpperCase(), pos.x, nameY);
   ctx.fillStyle = p.team === TEAM_HOME ? '#ffffff' : 'rgba(226,232,240,0.85)';
   ctx.fillText(p.name.toUpperCase(), pos.x, nameY);
+
+  // Bar STAMINA (RONDE 3): tipis DI BAWAH nama, di atas kepala — hijau
+  // (>50), kuning (25-50), merah (<25). Bar kosong sebagian = pemain baru
+  // sprint; terbaca juri tanpa perlu penjelasan.
+  const st = Math.max(0, Math.min(100, p.stamina ?? 100)) / 100;
+  const barW = 34 * s;
+  const barH = Math.max(3, 4 * s);
+  const barX = pos.x - barW / 2;
+  const barY = nameY + 2 * s;
+  ctx.fillStyle = 'rgba(0,0,0,0.60)';
+  roundRect(ctx, barX - 1, barY - 1, barW + 2, barH + 2, 2);
+  ctx.fill();
+  ctx.fillStyle = st > 0.5 ? '#4ade80' : st >= 0.25 ? '#facc15' : '#f87171';
+  if (st > 0.02) {
+    roundRect(ctx, barX, barY, Math.max(2, barW * st), barH, 2);
+    ctx.fill();
+  }
 
   // Penanda pemain yang dikendalikan: cincin emas + panah DI ATAS NAMA
   // (seperti indikator pemain aktif di FC25).
