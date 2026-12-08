@@ -10,6 +10,13 @@ export const MATCH_SECONDS = 120;
 export const TEAM_HOME = { key: 'home', name: 'HARIMAU', short: 'HAR', colour: '#e5484d', dark: '#a92c30', trim: '#ffffff' };
 export const TEAM_AWAY = { key: 'away', name: 'ELANG', short: 'ELA', colour: '#3b82f6', dark: '#1d4ed8', trim: '#fde68a' };
 
+// Nama pemain (v3, Hadi 8 Des 08:07 WIB): satu kata, Indonesia/kampung,
+// jadi data pemain — bukan teks tempelan screenshot.
+export const NAMES = {
+  home: { 1: 'Slamet', 2: 'Bambang', 3: 'Joko', 9: 'Agus', 10: 'Budi' },
+  away: { 1: 'Rizky', 2: 'Andi', 3: 'Dedi', 9: 'Fajar', 10: 'Eko' },
+};
+
 export const PLAYER = {
   radius: 19,
   walkSpeed: 255,

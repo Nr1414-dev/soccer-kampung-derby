@@ -21,6 +21,8 @@ function stageCommon(state, home, away, clock) {
   state.screen = SCREEN_PLAY;
   state.staged = true; // screenshot staging: sembunyikan hint kontrol
   state.goalBanner = 0;
+  state.goalScorer = null;
+  state.scorers = [];
   state.celebrate = 0;
   state.confetti = [];
   state.crowd = 0.3;
@@ -31,6 +33,7 @@ function stageCommon(state, home, away, clock) {
   for (const p of state.players) p.controlled = false;
   state.ball.owner = null;
   state.ball.receiver = null;
+  state.ball.shooter = null;
   state.ball.trail = [];
   state.ball.z = 0; state.ball.vz = 0;
 }
@@ -78,6 +81,8 @@ export function stageShot(name, state) {
     ];
     state.goalTeam = TEAM_HOME;
     state.goalBanner = 2.2;
+    state.goalScorer = 'Budi';
+    state.scorers = ['Budi'];
     state.crowd = 1;
     state.confetti = [];
     for (let i = 0; i < 90; i++) {
@@ -114,6 +119,8 @@ export function stageShot(name, state) {
     state.ball.trail = [{ x: 220, y: 380 }, { x: 190, y: 372 }, { x: 165, y: 366 }];
     state.goalTeam = TEAM_AWAY;
     state.goalBanner = 2.2;
+    state.goalScorer = 'Fajar';
+    state.scorers = ['Fajar'];
     state.crowd = 1;
     state.confetti = [];
     for (let i = 0; i < 90; i++) {
@@ -133,6 +140,7 @@ export function stageShot(name, state) {
   if (name === 'fulltime') {
     stageCommon(state, 2, 1, 0);
     state.screen = SCREEN_OVER;
+    state.scorers = ['Budi', 'Eko'];
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0);
     setPlayer(state, TEAM_HOME, 2, 700, 280, 1, 0);
     setPlayer(state, TEAM_HOME, 3, 660, 500, 1, 0);

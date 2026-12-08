@@ -1,7 +1,7 @@
 // Kampung Derby simulation: 5v5 top-down soccer on a fixed pitch.
 // Harimau (red) defends the left goal and attacks right; Elang (blue) the
 // reverse. One match lasts MATCH_SECONDS; the clock only runs in play.
-import { AI, BALL, GOAL, MATCH_SECONDS, PITCH, PLAYER, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { AI, BALL, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, TEAM_AWAY, TEAM_HOME } from './config.js';
 
 export const EVENT_GOAL = 'goal';
 export const EVENT_OVER = 'over';
@@ -14,18 +14,19 @@ const CROSSBAR = 26;
 function formation(team) {
   const attacking = team === TEAM_HOME ? 1 : -1;
   const gx = team === TEAM_HOME ? LEFT_GOAL_X + 30 : RIGHT_GOAL_X - 30;
+  const names = NAMES[team.key];
   return [
-    { role: 'GK', num: 1, x: gx, y: CENTRE.y },
-    { role: 'DF', num: 2, x: CENTRE.x - attacking * 260, y: CENTRE.y - 150 },
-    { role: 'DF', num: 3, x: CENTRE.x - attacking * 260, y: CENTRE.y + 150 },
-    { role: 'FW', num: 9, x: CENTRE.x + attacking * 120, y: CENTRE.y - 90 },
-    { role: 'FW', num: 10, x: CENTRE.x + attacking * 120, y: CENTRE.y + 90 },
+    { role: 'GK', num: 1, name: names[1], x: gx, y: CENTRE.y },
+    { role: 'DF', num: 2, name: names[2], x: CENTRE.x - attacking * 260, y: CENTRE.y - 150 },
+    { role: 'DF', num: 3, name: names[3], x: CENTRE.x - attacking * 260, y: CENTRE.y + 150 },
+    { role: 'FW', num: 9, name: names[9], x: CENTRE.x + attacking * 120, y: CENTRE.y - 90 },
+    { role: 'FW', num: 10, name: names[10], x: CENTRE.x + attacking * 120, y: CENTRE.y + 90 },
   ];
 }
 
 function makePlayer(team, spot) {
   return {
-    team, role: spot.role, num: spot.num,
+    team, role: spot.role, num: spot.num, name: spot.name,
     x: spot.x, y: spot.y, homeX: spot.x, homeY: spot.y,
     vx: 0, vy: 0, fx: team === TEAM_HOME ? 1 : -1, fy: 0,
     tackleCd: 0, shootCd: 0, passCd: 0, receiveCd: 0, controlled: false, celebrate: false, lying: false,
@@ -46,6 +47,7 @@ function resetPositions(state, kickoffTeam) {
   state.ball.owner = kicker;
   state.ball.receiver = null;
   state.ball.passer = null;
+  state.ball.shooter = null;
   state.ball.trail = [];
   state.ball.lastTouch = kickoffTeam;
   kicker.receiveCd = 0.25;
@@ -64,10 +66,12 @@ export function createWorld(random) {
     clock: MATCH_SECONDS,
     score: { home: 0, away: 0 },
     players,
-    ball: { x: CENTRE.x, y: CENTRE.y, z: 0, vz: 0, vx: 0, vy: 0, owner: null, receiver: null, trail: [], lastTouch: TEAM_HOME },
+    ball: { x: CENTRE.x, y: CENTRE.y, z: 0, vz: 0, vx: 0, vy: 0, owner: null, receiver: null, trail: [], lastTouch: TEAM_HOME, shooter: null },
     controlled: null,
     goalBanner: 0,
     goalTeam: null,
+    goalScorer: null,
+    scorers: [],
     celebrate: 0,
     confetti: [],
     crowd: 0.25,
@@ -171,6 +175,7 @@ export function shootBall(state) {
   state.ball.owner = null;
   state.ball.receiver = null;
   state.ball.passer = null;
+  state.ball.shooter = carrier; // pencetak potensial: dicatat untuk banner gol
   state.ball.lastTouch = carrier.team;
   state.ball.gkError = state.random ? state.random.range(-30, 30) : 0;
   state.stats.shots += 1;
@@ -182,6 +187,12 @@ function awardGoal(state, team) {
   else state.score.away += 1;
   state.stats.goals += 1;
   state.goalTeam = team;
+  // Nama pencetak gol dari penembak terakhir (jatuh kembali ke nama tim
+  // bila tidak ada — banner tidak pernah kosong).
+  const scorer = state.ball.shooter && state.ball.shooter.team === team
+    ? state.ball.shooter.name : null;
+  state.goalScorer = scorer;
+  if (scorer) state.scorers.push(scorer);
   state.goalBanner = 2.2;
   state.celebrate = 1.5;
   state.crowd = 1;
@@ -214,6 +225,7 @@ function goalKick(state, defendingTeam) {
   state.ball.owner = keeper;
   state.ball.receiver = null;
   state.ball.passer = null;
+  state.ball.shooter = null;
   state.ball.trail = [];
   state.ball.lastTouch = defendingTeam;
   keeper.receiveCd = 0.25;
@@ -504,6 +516,8 @@ export function startMatch(state) {
   state.stats.tackles = 0;
   state.stats.goals = 0;
   state.goalBanner = 0;
+  state.goalScorer = null;
+  state.scorers = [];
   state.celebrate = 0;
   state.confetti = [];
   state.crowd = 0.25;

@@ -468,7 +468,21 @@ function drawPlayer(ctx, p, t) {
   ctx.fill();
   ctx.restore();
 
-  // Penanda pemain yang dikendalikan: cincin emas + panah di atas kepala.
+  // Nama pemain DI ATAS KEPALA (v3, koreksi Hadi 8 Des 08:08 WIB — gaya
+  // PS/EA FC): putih tebal + outline gelap; nama lawan sedikit lebih redup.
+  // Digambar sesudah figur, di ruang layar (di luar save/restore translate).
+  const nameY = pos.y - H - 6 * s;
+  ctx.font = `bold ${Math.max(10, 12 * s)}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0,0,0,0.78)';
+  ctx.strokeText(p.name.toUpperCase(), pos.x, nameY);
+  ctx.fillStyle = p.team === TEAM_HOME ? '#ffffff' : 'rgba(226,232,240,0.85)';
+  ctx.fillText(p.name.toUpperCase(), pos.x, nameY);
+
+  // Penanda pemain yang dikendalikan: cincin emas + panah DI ATAS NAMA
+  // (seperti indikator pemain aktif di FC25).
   if (p.controlled) {
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 3;
@@ -478,9 +492,9 @@ function drawPlayer(ctx, p, t) {
     const bobY = Math.sin(t * 5) * 2;
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y - H - 12 * s + bobY);
-    ctx.lineTo(pos.x - 6 * s, pos.y - H - 22 * s + bobY);
-    ctx.lineTo(pos.x + 6 * s, pos.y - H - 22 * s + bobY);
+    ctx.moveTo(pos.x, pos.y - H - 24 * s + bobY);
+    ctx.lineTo(pos.x - 6 * s, pos.y - H - 34 * s + bobY);
+    ctx.lineTo(pos.x + 6 * s, pos.y - H - 34 * s + bobY);
     ctx.closePath();
     ctx.fill();
   }
@@ -567,7 +581,9 @@ function drawNameplate(ctx, state) {
   ctx.font = `bold 15px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`#${p.num}  ·  ${p.team.name}`, x + 14, y + 15);
+  // Nameplate: NAMA saja, tanpa nomor (koreksi Hadi 8 Des 08:08 WIB).
+  // Nomor hanya ada di baju pemain.
+  ctx.fillText(p.name.toUpperCase(), x + 14, y + 15);
 }
 
 function drawHud(ctx, state) {
@@ -609,7 +625,11 @@ function drawGoalBanner(ctx, state) {
   ctx.fillText('GOOOL!', x + 24, y + h / 2 + 1);
   ctx.fillStyle = PALETTE.text;
   ctx.font = `bold 24px ${FONT}`;
-  ctx.fillText(`${state.goalTeam.name} mencetak gol!`, x + 190, y + h / 2 + 1);
+  // Banner gol menyebut NAMA pencetak (v3), bukan cuma nama tim.
+  const scorerText = state.goalScorer
+    ? `${state.goalScorer.toUpperCase()} mencetak gol!`
+    : `${state.goalTeam.name} mencetak gol!`;
+  ctx.fillText(scorerText, x + 190, y + h / 2 + 1);
   ctx.fillStyle = PALETTE.gold;
   ctx.font = `bold 26px ${FONT}`;
   ctx.textAlign = 'right';
@@ -678,9 +698,15 @@ function drawOver(ctx, state) {
   ctx.fillStyle = PALETTE.muted;
   ctx.font = `19px ${FONT}`;
   ctx.fillText(`Operan ${state.stats.passes}  ·  Tembakan ${state.stats.shots}  ·  Tekel ${state.stats.tackles}  ·  Gol ${state.stats.goals}`, FIELD.width / 2, 404);
+  if (state.scorers && state.scorers.length > 0) {
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = `19px ${FONT}`;
+    const uniqueScorers = [...new Set(state.scorers)];
+    ctx.fillText(`Pencetak gol: ${uniqueScorers.join(', ')}`, FIELD.width / 2, 434);
+  }
   ctx.fillStyle = PALETTE.gold;
   ctx.font = `bold 24px ${FONT}`;
-  ctx.fillText('Tekan Enter untuk main lagi', FIELD.width / 2, 458);
+  ctx.fillText('Tekan Enter untuk main lagi', FIELD.width / 2, 470);
 }
 
 export function createRenderer(canvas) {
