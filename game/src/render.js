@@ -617,6 +617,17 @@ function drawPlayer(ctx, p, t) {
   ctx.restore();
   } // akhir figur berdiri; kiper berlutut digambar di cabang if di atas
 
+}
+
+// ---- Pil nama + bar stamina + penanda pemain ---------------------------
+// Dipisah dari drawPlayer dan digambar SESUDAH drawGoalFront (perbaikan
+// 8 Des 14:45 WIB): pil nama kiper ("SLAMET"/"RIZKY") sebelumnya tertutup
+// tiang gawang karena digambar sebelum gawang depan. Posisi dan rumus
+// IDENTIK dengan ekor drawPlayer lama — hanya urutan gambar yang berubah.
+function drawNameTag(ctx, p, t) {
+  const pos = project(p.x, p.y);
+  const s = pos.s;
+  const H = 62 * s; // tinggi figur
   // Nama pemain DI ATAS KEPALA dalam PIL GELAP (RESKIN referensi Hadi):
   // pil navy gelap + teks putih; pemain yang dikendalikan pil KUNING +
   // teks gelap (seperti "Agus" di referensi). Digambar sesudah figur.
@@ -1494,6 +1505,9 @@ export function createRenderer(canvas) {
     }
     drawGoalFront(ctx, 0);
     drawGoalFront(ctx, 1);
+    // Pil nama + stamina digambar sesudah gawang depan supaya tidak
+    // tertutup tiang (perbaikan 8 Des 14:45 WIB).
+    for (const it of items) if (it.kind === 'p') drawNameTag(ctx, it.p, t);
     drawScoreBug(ctx, state);
     if (state.screen === SCREEN_PLAY) {
       drawHud(ctx, state);
