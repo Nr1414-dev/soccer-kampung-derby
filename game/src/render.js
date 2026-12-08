@@ -13,13 +13,18 @@ export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
 
 // ---- Proyeksi broadcast -------------------------------------------------
-// Garis jauh (y dunia = 96) di layar y=168, lebar 940; garis dekat
-// (y dunia = 652) di layar y=638, lebar 1220. Skala pemain 0.66 (jauh)
-// sampai 1.12 (dekat).
+// REVISI PINGGIRAN v3 (BRUTUS C+A, 8 Des 08:04 WIB): zoom kamera — rumput
+// menyentuh tepi kiri-kanan dan bawah frame. Garis jauh (y dunia = 96) di
+// layar y=168, lebar 1128; garis dekat (y dunia = 652) di layar y=720
+// (tepi bawah frame), lebar 1280 penuh. Skala pemain 0.66 (jauh) sampai
+// 1.12 (dekat). Kedua gawang tetap utuh: tiang gawang jatuh ~32-48px dari
+// tepi kiri-kanan (cek: mulut y 300-420 -> half 592-608 -> tiang x 32-48
+// kiri, 1232-1248 kanan; jaring menjorok 30px ke luar -> ujung ~2px dari
+// tepi, tidak terpotong).
 const FAR_Y = 168;
-const NEAR_Y = 638;
-const FAR_HALF = 470;
-const NEAR_HALF = 610;
+const NEAR_Y = 720;
+const FAR_HALF = 564;
+const NEAR_HALF = 640;
 
 function project(wx, wy) {
   const t = Math.max(0, Math.min(1, (wy - PITCH.y) / PITCH.h));
@@ -53,30 +58,64 @@ function crowdColour(i) {
 }
 
 function drawSkyAndStands(ctx, state, t) {
-  // Langit malam.
+  // Langit malam (diperdalam sedikit di v3 supaya zona atas tenang).
   const sky = ctx.createLinearGradient(0, 0, 0, 70);
-  sky.addColorStop(0, '#0a1024');
-  sky.addColorStop(1, '#1b2547');
+  sky.addColorStop(0, '#070d1f');
+  sky.addColorStop(1, '#141d3a');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, FIELD.width, 72);
-  // Sorot lampu stadion (floodlight glow) di dua sudut atas.
-  for (const lx of [150, 1130]) {
-    const g = ctx.createRadialGradient(lx, 26, 4, lx, 26, 130);
-    g.addColorStop(0, 'rgba(255,250,220,0.85)');
-    g.addColorStop(0.25, 'rgba(255,244,190,0.28)');
+  // Menara lampu sorot (v3): DUA menara di x=440 dan x=840 — SENGAJA jauh
+  // dari score bug (x 16-268, y 14-50): tidak ada glow di belakang bug.
+  // Glow lembut, radius kecil, supaya langit tetap gelap tenang.
+  for (const lx of [440, 840]) {
+    const g = ctx.createRadialGradient(lx, 14, 4, lx, 14, 110);
+    g.addColorStop(0, 'rgba(255,250,220,0.55)');
+    g.addColorStop(0.3, 'rgba(255,244,190,0.16)');
     g.addColorStop(1, 'rgba(255,244,190,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(lx - 130, 0, 260, 160);
-    ctx.fillStyle = '#fef9c3';
-    ctx.fillRect(lx - 26, 14, 52, 10);
+    ctx.fillRect(lx - 110, 0, 220, 130);
     ctx.fillStyle = '#475569';
-    ctx.fillRect(lx - 2, 24, 4, 34);
+    ctx.fillRect(lx - 2, 18, 4, 42);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(lx - 24, 8, 48, 10);
   }
   // Tribun: dasar gelap + kerumunan penonton.
   ctx.fillStyle = '#232839';
   ctx.fillRect(0, 58, FIELD.width, 110);
   ctx.fillStyle = '#1a1e2c';
   ctx.fillRect(0, 58, FIELD.width, 8);
+  // Siluet kampung (v3, zona atas): atap rumah + kubah + menara, warna
+  // sangat gelap tanpa teks. Celah x 0-300 dibiarkan kosong supaya area di
+  // belakang score bug tetap gelap polos.
+  ctx.fillStyle = '#0b1120';
+  const roofs = [
+    [330, 46, 64, 18], [410, 40, 52, 24], [480, 48, 70, 16], [570, 42, 56, 22],
+    [700, 46, 66, 18], [790, 40, 54, 24], [870, 48, 68, 16], [970, 42, 58, 22],
+    [1060, 46, 64, 18], [1150, 40, 56, 24],
+  ];
+  for (const [hx, hy, hw, hh] of roofs) {
+    ctx.fillRect(hx, hy + hh * 0.4, hw, 64 - hy - hh * 0.4);
+    ctx.beginPath();
+    ctx.moveTo(hx - 4, hy + hh * 0.4);
+    ctx.lineTo(hx + hw / 2, hy);
+    ctx.lineTo(hx + hw + 4, hy + hh * 0.4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Kubah + menara masjid kecil di tengah (x 640), siluet saja.
+  ctx.beginPath();
+  ctx.arc(640, 56, 16, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(624, 56, 32, 8);
+  ctx.fillRect(668, 30, 5, 34);
+  ctx.beginPath();
+  ctx.arc(670.5, 28, 5, Math.PI, 0);
+  ctx.fill();
+  // Jendela kampung: 4 titik redup saja, bukan warna terang.
+  ctx.fillStyle = 'rgba(251,191,36,0.45)';
+  for (const [wx, wy] of [[352, 54], [502, 56], [722, 54], [1092, 56]]) {
+    ctx.fillRect(wx, wy, 2, 2);
+  }
   for (let row = 0; row < 5; row++) {
     const y = 74 + row * 18;
     for (let x = 8; x < FIELD.width - 8; x += 11) {
@@ -162,9 +201,11 @@ function pitchPoly(ctx, pts) {
 }
 
 function drawPitch(ctx) {
-  // Apron gelap di bawah papan iklan dekat.
-  ctx.fillStyle = '#10131c';
-  ctx.fillRect(0, 668, FIELD.width, 52);
+  // v3: TIDAK ADA lagi apron hitam bawah — rumput keliling (surround, lebih
+  // gelap dari lajur) mengisi seluruh area y 168-720 sampai tepi frame,
+  // jadi tidak ada zona hitam polos di kiri-kanan/bawah lapangan.
+  ctx.fillStyle = PALETTE.surround;
+  ctx.fillRect(0, FAR_Y, FIELD.width, FIELD.height - FAR_Y);
   // Rumput: 10 lajur potong berselang-seling.
   for (let i = 0; i < 10; i++) {
     const x0 = PITCH.x + (i * PITCH.w) / 10;
@@ -241,8 +282,17 @@ function drawPitch(ctx) {
     }
     ctx.stroke();
   }
-  // Papan iklan garis dekat.
-  drawAdBoards(ctx, 642, 668, 26, 12);
+  // v3: papan iklan garis dekat DIHAPUS — rumput kini menyentuh tepi bawah
+  // frame, dan BRUTUS melarang pagar/papan di tepi bawah. Papan iklan garis
+  // jauh (di drawSkyAndStands) tetap ada.
+  // Vignette hangat (v3): sudut-sudut digelapkan lembut supaya pinggiran
+  // lebih tenang dari lapangan; pemain/gawang digambar sesudah ini sehingga
+  // tetap terang. Score bug + banner digambar sesudah ini juga.
+  const vig = ctx.createRadialGradient(640, 430, 380, 640, 430, 780);
+  vig.addColorStop(0, 'rgba(26,16,2,0)');
+  vig.addColorStop(1, 'rgba(26,16,2,0.20)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
 }
 
 // ---- Gawang ---------------------------------------------------------------
