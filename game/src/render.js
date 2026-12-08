@@ -424,12 +424,20 @@ function drawPlayer(ctx, p, t) {
   roundRect(ctx, -8 * s, -48 * s, 16 * s, 19 * s, 3 * s);
   ctx.fill();
   ctx.stroke();
-  // Nomor dada.
+  // Nomor dada — digambar TANPA cermin. Akar cacat "01": saat pemain
+  // menghadap kiri, konteks sudah di-scale(dir,1) = scale(-1,1), sehingga
+  // fillText ikut tercermin dan "10" terbaca "01" (Budi menghadap kanan
+  // sehingga benar, Eko menghadap kiri sehingga terbalik). Counter-scale
+  // di sini menetralkan cermin (dir*dir = 1); saat front, dir = 1 jadi
+  // no-op. Posisi tidak berubah karena textAlign center di x = 0.
+  ctx.save();
+  ctx.scale(dir, 1);
   ctx.fillStyle = isGk ? '#1f2937' : p.team.trim;
   ctx.font = `bold ${Math.max(9, 11 * s)}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(p.num), 0, -38.5 * s);
+  ctx.restore();
   // Lengan.
   ctx.strokeStyle = shirt;
   ctx.lineWidth = 4.5 * s;
