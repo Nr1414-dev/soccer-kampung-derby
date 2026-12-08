@@ -664,7 +664,7 @@ function drawPlayer(ctx, p, t) {
 
 }
 
-// ---- Pil nama + bar stamina + penanda pemain ---------------------------
+// ---- Nama + bar stamina + penanda pemain ---------------------------
 // Dipisah dari drawPlayer dan digambar SESUDAH drawGoalFront (perbaikan
 // 8 Des 14:45 WIB): pil nama kiper ("SLAMET"/"RIZKY") sebelumnya tertutup
 // tiang gawang karena digambar sebelum gawang depan. Posisi dan rumus
@@ -677,23 +677,24 @@ function drawNameTag(ctx, state, p, t) {
   pos.y += so.y;
   const s = pos.s; // pil/bar tetap ukuran lama (kecil seperti ref-2); hanya POSISI mengikuti figur besar
   const H = 62 * s * PLAYER_DRAW_SCALE; // tinggi figur (skala visual 1,35x)
-  // Nama pemain DI ATAS KEPALA dalam PIL GELAP (RESKIN referensi Hadi):
-  // pil navy gelap + teks putih; pemain yang dikendalikan pil KUNING +
-  // teks gelap (seperti "Agus" di referensi). Digambar sesudah figur.
+  // Nama pemain DI ATAS KEPALA sebagai TEKS SAJA, tanpa background pil
+  // (v12.2, perintah Hadi "jangan dikasih background aja namanya"):
+  // outline gelap tebal supaya terbaca di atas rumput; pemain yang
+  // dikendalikan teks KUNING, pemain lain putih/abu muda. Digambar
+  // sesudah figur.
   // figH: kiper tergeletak tingginya ~22s (badan rebah) — nama harus ikut
   // turun, kalau pakai H nama melayang ~60s di atas badan.
   const figH = p.lying ? 22 * s * PLAYER_DRAW_SCALE : H;
-  const nameY = pos.y - figH - 6 * s; // dasar pil
-  const pillH = Math.max(19, 20 * s);
+  const nameY = pos.y - figH - 6 * s; // dasar nama
+  const pillH = Math.max(19, 20 * s); // jarak layout (dipakai power bar di atas)
   ctx.font = `bold ${Math.max(10, 12 * s)}px ${FONT}`;
-  const tw = ctx.measureText(p.name.toUpperCase()).width;
-  const pillW = tw + 16;
-  ctx.fillStyle = p.controlled ? '#facc15' : 'rgba(10,14,22,0.88)';
-  roundRect(ctx, pos.x - pillW / 2, nameY - pillH, pillW, pillH, pillH / 2);
-  ctx.fill();
-  ctx.fillStyle = p.controlled ? '#1f2937' : (p.team === TEAM_HOME ? '#ffffff' : 'rgba(226,232,240,0.92)');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, 3.5 * s);
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+  ctx.strokeText(p.name.toUpperCase(), pos.x, nameY - pillH / 2 + 0.5);
+  ctx.fillStyle = p.controlled ? '#facc15' : (p.team === TEAM_HOME ? '#ffffff' : 'rgba(226,232,240,0.92)');
   ctx.fillText(p.name.toUpperCase(), pos.x, nameY - pillH / 2 + 0.5);
 
   // Bar STAMINA (RONDE 3): tipis DI BAWAH nama, di atas kepala — hijau
