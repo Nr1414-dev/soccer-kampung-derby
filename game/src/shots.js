@@ -53,6 +53,7 @@ function stageCommon(state, home, away, clock) {
   state.ball.shooter = null;
   state.ball.trail = [];
   state.ball.z = 0; state.ball.vz = 0;
+  state.feed = []; // ticker LIVE mulai kosong di setiap staging
 }
 
 export function stageShot(name, state) {
@@ -93,28 +94,48 @@ export function stageShot(name, state) {
     return { screen: SCREEN_SELECT_FORMATION, best: state.best };
   }
   if (name === 'match') {
-    // SHOT 1 (REVISI Hadi 8 Des 13:37 WIB) — DI LAPANGAN AJA: permainan
-    // biasa yang sedang berjalan, TANPA banner GOOOL, TANPA selebrasi,
-    // TANPA kiper berlutut. Skor 0-0 jam 01:45, bola di kaki Budi di tengah
-    // lapangan, kedua kiper berdiri normal di gawang. Bar stamina HARUS
-    // kelihatan di bawah nama (Budi 58 + Fajar 62 sebagian berkurang).
-    stageCommon(state, 0, 0, 105);
+    // SHOT 1 (REVISI v11 8 Des 18:10 WIB — "PERTANDINGAN TERASA HIDUP"):
+    // BUKAN kickoff lagi. Menit 2' pertandingan BERJALAN: Harimau menyerang
+    // ke kanan, pemain TERSEBAR di posisi permainan sungguhan (bek di
+    // belakang, gelandang menyebar, penyerang maju) — 7 dari 10 pemain
+    // lapangan TIDAK lagi bergerombol di lingkaran tengah, setengah bawah
+    // lapangan terisi (Joko sprint di kiri bawah, Eko di kanan bawah).
+    // Bola SEDANG DIOPER Budi -> Agus (bukan di kaki diam): bola di
+    // tengah lintasan operan + JEJAK OPERAN + kecepatan 560 (garis
+    // lintasan digambar render.js). Joko SPRINT (vx/vy 280, di atas ambang
+    // sprint 200 — garis gerak + kaki mengayun). Skor 0-0, menit 2'
+    // (clock 55), TANPA banner GOOOL / selebrasi / kiper berlutut.
+    // Ticker LIVE diisi event yang konsisten dengan statistik panggung
+    // (operan 5, tekel 3).
+    stageCommon(state, 0, 0, 55);
     setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0, 92);
-    setPlayer(state, TEAM_HOME, 2, 430, 270, 1, 0, 86);
-    setPlayer(state, TEAM_HOME, 5, 450, 510, 1, 0, 88);
-    setPlayer(state, TEAM_HOME, 9, 700, 290, 1, -0.2, 74);
-    const carrier = setPlayer(state, TEAM_HOME, 10, 640, 420, 1, 0, 58);
+    setPlayer(state, TEAM_HOME, 2, 360, 250, 1, 0, 86);
+    const joko = setPlayer(state, TEAM_HOME, 5, 470, 570, 1, -0.2, 70);
+    joko.vx = 225; joko.vy = -166; // sprint ke arah lintasan operan
+    const agus = setPlayer(state, TEAM_HOME, 9, 830, 320, -1, 0.3, 74);
+    agus.vx = -120; agus.vy = 60; // berlari menyongsong operan
+    const budi = setPlayer(state, TEAM_HOME, 10, 600, 470, 1, -0.4, 58);
     setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0, 90);
-    setPlayer(state, TEAM_AWAY, 2, 870, 280, -1, 0, 84);
-    setPlayer(state, TEAM_AWAY, 5, 860, 510, -1, 0, 80);
-    setPlayer(state, TEAM_AWAY, 9, 570, 320, -1, 0.2, 62);
-    setPlayer(state, TEAM_AWAY, 10, 600, 470, -1, 0, 78);
-    // Bola di kaki Budi (bukan di gawang, bukan tendangan bebas).
-    state.ball.x = 668; state.ball.y = 420; state.ball.z = 0;
-    state.ball.vx = 0; state.ball.vy = 0; state.ball.vz = 0;
-    state.ball.trail = [];
-    state.ball.owner = carrier;
-    state.controlled = carrier; carrier.controlled = true;
+    setPlayer(state, TEAM_AWAY, 2, 920, 250, -1, 0, 84);
+    const dedi = setPlayer(state, TEAM_AWAY, 5, 900, 430, -1, 0, 80);
+    dedi.vx = -70; dedi.vy = -50; // menutup Agus
+    setPlayer(state, TEAM_AWAY, 9, 640, 300, -1, 0.2, 62);
+    setPlayer(state, TEAM_AWAY, 10, 760, 500, -1, 0, 78);
+    // Bola di tengah lintasan operan Budi (600,470) -> Agus (830,320).
+    state.ball.x = 700; state.ball.y = 405; state.ball.z = 0;
+    state.ball.vx = 469; state.ball.vy = -307; state.ball.vz = 0;
+    state.ball.trail = [
+      { x: 612, y: 463 }, { x: 642, y: 447 }, { x: 670, y: 428 }, { x: 692, y: 412 },
+    ];
+    state.ball.owner = null;
+    state.ball.receiver = agus;
+    state.ball.passer = budi;
+    state.controlled = budi; budi.controlled = true;
+    state.feed = [
+      { minute: 2, text: 'Budi mengoper ke Agus' },
+      { minute: 2, text: 'Tekel bersih oleh Joko' },
+      { minute: 1, text: 'Fajar mengoper ke Eko' },
+    ];
     state.stats.passes = 5; state.stats.shots = 2; state.stats.tackles = 3;
     state.statsTeam = {
       home: { passes: 5, shots: 2, tackles: 3, goals: 0 },

@@ -4,7 +4,7 @@
 // dunia ke layar: garis jauh lebih pendek + lebih tinggi, garis dekat lebih
 // panjang + lebih rendah, pemain digambar sebagai figur utuh dengan skala
 // menurut kedalaman. Canvas 2D, 1280x720.
-import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, MENTALITIES, NAMES, PITCH, PLAYER, PRESSINGS, SQUADS, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, MENTALITIES, NAMES, PITCH, PLAYER, PRESSINGS, SQUADS, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { FONT, PALETTE } from './config.js';
 import { formationSpots, teamStrength } from './world.js';
 
@@ -420,6 +420,32 @@ function drawPlayer(ctx, p, t) {
   ctx.ellipse(pos.x, pos.y + 2, 15 * s, 4.5 * s, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // Garis gerak SPRINT (v11 "pertandingan terasa hidup"): pemain yang
+  // berlari di atas ambang sprint (>200, yang menguras stamina) mendapat
+  // 3 garis pendek di belakangnya, searah gerak. Subtle (alpha 0,30) —
+  // tidak menutupi nama/nomor/stamina. Arah dihitung di ruang layar dari
+  // proyeksi kecepatan dunia, jadi benar di semua kedalaman lapangan.
+  const spd = Math.hypot(p.vx || 0, p.vy || 0);
+  if (spd > STAMINA.sprintSpeed && !p.lying) {
+    const behind = project(p.x - p.vx * 0.055, p.y - p.vy * 0.055);
+    const dx = pos.x - behind.x;
+    const dy = pos.y - behind.y;
+    const dl = Math.hypot(dx, dy) || 1;
+    const ux = dx / dl, uy = dy / dl; // searah gerak (layar)
+    const px = -uy, py = ux; // tegak lurus gerak
+    ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+    ctx.lineWidth = 2.5 * s;
+    ctx.lineCap = 'round';
+    for (const off of [-14, 0, 14]) {
+      const cxp = pos.x - ux * 26 * s + px * off * s;
+      const cyp = pos.y - H * 0.55 - uy * 26 * s + py * off * s;
+      ctx.beginPath();
+      ctx.moveTo(cxp, cyp);
+      ctx.lineTo(cxp + ux * 13 * s, cyp + uy * 13 * s);
+      ctx.stroke();
+    }
+  }
+
   if (p.lying) {
     // Kiper TERGELETAK di dalam gawang (8 Des 2026, ref-3 Hadi): badan
     // rebah menyamping, kepala ke arah gawang sendiri, kaki ke arah tengah
@@ -672,6 +698,25 @@ function drawBall(ctx, b) {
   const s = pos.s;
   const lift = (b.z || 0) * s * 1.1;
   const r = Math.max(7, BALL.radius * s);
+  // Jejak operan/tembakan (v11 "pertandingan terasa hidup"): titik-titik
+  // jejak sudah ada; ditambah GARIS lintasan tipis saat bola melaju cepat
+  // (>300) — terbaca sebagai operan yang sedang berjalan, bukan bola diam.
+  // Garis digambar dari jejak tertua ke bola, alpha kecil supaya tidak
+  // menutupi rumput/garis lapangan.
+  const ballSpeed = Math.hypot(b.vx || 0, b.vy || 0);
+  if (ballSpeed > 300 && b.trail.length >= 2) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    b.trail.forEach((tp, i) => {
+      const p = project(tp.x, tp.y);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+  }
   for (let i = 0; i < b.trail.length; i++) {
     const tp = project(b.trail[i].x, b.trail[i].y);
     ctx.fillStyle = `rgba(255,255,255,${0.10 + (i / b.trail.length) * 0.22})`;
@@ -742,6 +787,56 @@ function drawScoreBug(ctx, state) {
   ctx.fillStyle = PALETTE.gold;
   ctx.font = `bold 17px ${FONT}`;
   ctx.fillText(`menit ${matchMinute(state)}'`, x0 + nameW + scoreW / 2, pillY + 52);
+  // Badge "● LIVE" kecil di kanan scoreboard (v11 "pertandingan terasa
+  // hidup"): pil merah + titik putih + teks LIVE. Digambar terpisah
+  // (lingkaran + teks) supaya tidak bergantung pada glyph ● di font.
+  const liveX = x0 + totalW + 12;
+  const liveY = pillY + 10;
+  ctx.fillStyle = '#dc2626';
+  roundRect(ctx, liveX, liveY, 66, 24, 12);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(liveX + 13, liveY + 12, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = `bold 14px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LIVE', liveX + 23, liveY + 13);
+}
+
+// Ticker event tipis di bawah lapangan (v11): baris 19px di tepi bawah
+// frame (y 701-720, di atas surround gelap di bawah garis lapangan —
+// TIDAK menutupi rumput/pemain/bola). Isi = 1-2 event terakhir dari
+// state.feed (event NYATA dari world.js: operan/tekel/gol/kick-off).
+// Hanya di layar match; di live play digambar SEBELUM hint kontrol supaya
+// kotak hint tetap di atasnya.
+function drawTicker(ctx, state) {
+  const feed = state.feed || [];
+  if (feed.length === 0) return;
+  const y0 = FIELD.height - 19;
+  ctx.fillStyle = 'rgba(8,12,20,0.92)';
+  ctx.fillRect(0, y0, FIELD.width, 19);
+  ctx.textBaseline = 'middle';
+  // Titik merah + label LIVE di kiri.
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.arc(16, y0 + 10, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f87171';
+  ctx.font = `bold 13px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('LIVE', 27, y0 + 10);
+  // Event terbaru (putih) + event sebelumnya (redup).
+  ctx.font = `bold 13px ${FONT}`;
+  ctx.fillStyle = '#f8fafc';
+  const latest = feed[0];
+  ctx.fillText(`${latest.minute}' ${latest.text}`, 78, y0 + 10);
+  if (feed[1]) {
+    const w0 = ctx.measureText(`${latest.minute}' ${latest.text}`).width;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`•  ${feed[1].minute}' ${feed[1].text}`, 78 + w0 + 18, y0 + 10);
+  }
 }
 
 function drawHud(ctx, state) {
@@ -1402,13 +1497,18 @@ export function createRenderer(canvas) {
     // tertutup tiang (perbaikan 8 Des 14:45 WIB). Di layar JUDUL keduanya
     // DISEMBUNYIKAN bersama scoreboard (perbaikan 8 Des 15:30 WIB):
     // scoreboard + pil nama yang menembus overlay judul kelihatan seperti
-    // bug (kritik Hadi). Latar redup lapangan + pemain redup tanpa pil
-    // tetap tampil seperti ref-1.
-    if (state.screen !== SCREEN_TITLE) {
+    // bug (kritik Hadi). v11 (8 Des 18:10 WIB): bleed yang SAMA ternyata
+    // masih ada di layar ATUR TIM + FULL-TIME (scoreboard redup nembus di
+    // belakang judul, pil BAMBANG/ANDI nembus di full-time) — jadi keduanya
+    // disembunyikan juga di ATUR TIM dan FULL-TIME. Scoreboard + pil nama
+    // kini HANYA tampil di layar match (PLAY/PAUSED). Latar redup lapangan
+    // + pemain redup tanpa pil tetap tampil di overlay.
+    if (state.screen === SCREEN_PLAY || state.screen === SCREEN_PAUSED) {
       for (const it of items) if (it.kind === 'p') drawNameTag(ctx, it.p, t);
       drawScoreBug(ctx, state);
     }
     if (state.screen === SCREEN_PLAY) {
+      drawTicker(ctx, state);
       drawHud(ctx, state);
     }
     drawGoalBanner(ctx, state);

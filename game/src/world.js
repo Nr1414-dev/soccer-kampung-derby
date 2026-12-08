@@ -171,6 +171,12 @@ export function createWorld(random) {
       away: { passes: 0, shots: 0, tackles: 0, goals: 0, possession: 0 },
     },
     events: [],
+    // Umpan balik pertandingan LANGSUNG (8 Des 2026, v11 "pertandingan
+    // terasa hidup"): 3 event terakhir {minute, text} untuk ticker LIVE di
+    // layar match. Diisi dari event NYATA (operan/tekel/gol/kick-off),
+    // bukan teks mati — staging hanya mengisi momen yang sama seperti
+    // skor/jam/statistik.
+    feed: [],
     random,
     muted: false,
     best: 0,
@@ -239,6 +245,16 @@ function setControlled(state, player) {
   if (player) player.controlled = true;
 }
 
+// Ticker LIVE: catat satu event pertandingan nyata. Menit = menit berjalan
+// match 2:00 (0-60 dtk = menit 1', 60-120 dtk = menit 2'). Hanya 3 entri
+// terakhir yang disimpan (ticker cuma menampilkan 1-2).
+function pushFeed(state, text) {
+  const elapsed = Math.max(0, MATCH_SECONDS - state.clock);
+  const minute = Math.min(2, Math.floor(elapsed / 60) + 1);
+  state.feed.unshift({ minute, text });
+  if (state.feed.length > 3) state.feed.length = 3;
+}
+
 export function passBall(state) {
   const carrier = state.ball.owner;
   if (!carrier) return false;
@@ -271,6 +287,7 @@ export function passBall(state) {
   state.ball.lastTouch = carrier.team;
   state.stats.passes += 1;
   teamStats(state, carrier.team).passes += 1;
+  pushFeed(state, `${carrier.name} mengoper ke ${best.name}`);
   return true;
 }
 
@@ -319,6 +336,7 @@ function awardGoal(state, team) {
     state.scorers.push(scorer);
     // Catat menit gol untuk timeline full-time (elapsed detik sejak kick-off).
     state.goalEvents.push({ name: scorer, team, elapsed: MATCH_SECONDS - state.clock });
+    pushFeed(state, `${scorer} mencetak gol!`);
   }
   state.goalBanner = 2.2;
   state.celebrate = 1.5;
@@ -365,6 +383,7 @@ export function tryTackle(state, p) {
   p.receiveCd = 0.25;
   state.stats.tackles += 1;
   teamStats(state, p.team).tackles += 1;
+  pushFeed(state, `Tekel bersih oleh ${p.name}`);
   if (p.team === state.userTeam) setControlled(state, p);
   return true;
 }
@@ -694,6 +713,8 @@ export function startMatch(state) {
   state.celebrate = 0;
   state.confetti = [];
   state.crowd = 0.25;
+  state.feed = [];
+  pushFeed(state, 'Kick-off! Pertandingan dimulai');
   // Kick-off oleh tim yang dipilih pemain.
   resetPositions(state, state.userTeam);
 }
