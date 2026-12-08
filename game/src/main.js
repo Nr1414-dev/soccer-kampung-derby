@@ -1,16 +1,18 @@
 // Boot and the one loop: input is read every frame, the world advances in
 // fixed 1/60 s steps (several in a slow frame, none in a fast one), and the
-// renderer paints what is there. The game moves between six screens:
-// title, select-team, select-formation, play, paused and full time.
+// renderer paints what is there. The game moves between five screens:
+// title, select-formation, play, paused and full time. (8 Des 2026 15:09
+// WIB, perintah Hadi: layar pilih tim DIHAPUS — di gambar rekomendasi tidak
+// ada pilih tim; user selalu Harimau, judul langsung ke Atur Tim.)
 //
-// ?seed=N fixes the random pattern. ?shot=match|select|formation|fulltime
+// ?seed=N fixes the random pattern. ?shot=match|title|formation|fulltime
 // (with &seed=N) stages that scene instead of running the loop, paints it
 // twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, FIELD, FORMATIONS, MENTALITIES, PRESSINGS, SQUADS, STEP, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, passBall, shootBall, startMatch, swapIntoSlot, updateWorld, EVENT_OVER } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PASS, ACTION_PAUSE, ACTION_SHOOT, createInput } from './input.js';
-import { createRenderer, manageLayout, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM, SCREEN_TITLE, SELECT_LAYOUT } from './render.js';
+import { createRenderer, manageLayout, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 import { createSound } from './sound.js';
 
@@ -111,29 +113,10 @@ if (shot) {
     if (input.wasPressed(ACTION_CONFIRM)) sound.unlock();
 
     if (state.screen === SCREEN_TITLE) {
+      // MAIN SEKARANG (klik/Enter) langsung ke ATUR TIM — tidak ada lagi
+      // layar pilih tim (dihapus 8 Des 15:09 WIB, perintah Hadi).
       if (input.wasPressed(ACTION_CONFIRM)) {
         sound.unlock();
-        state.screen = SCREEN_SELECT_TEAM;
-        setStatus('Pilih tim.');
-      }
-    } else if (state.screen === SCREEN_SELECT_TEAM) {
-      // Kiri/kanan (atau klik kartu) pilih tim; Enter / LANJUT ke formasi.
-      if (input.wasPressed('left') || input.wasPressed('right')) {
-        state.selectTeam = 1 - state.selectTeam;
-        state.userTeam = state.selectTeam === 0 ? TEAM_HOME : TEAM_AWAY;
-        sound.unlock();
-      }
-      const ptr = input.pointer();
-      if (ptr) {
-        const hit = SELECT_LAYOUT.teamCards.findIndex((c) => inRect(ptr, c));
-        if (hit >= 0) {
-          state.selectTeam = hit;
-          state.userTeam = hit === 0 ? TEAM_HOME : TEAM_AWAY;
-          sound.unlock();
-        } else if (inRect(ptr, SELECT_LAYOUT.nextBtn)) {
-          enterFormation(state);
-        }
-      } else if (input.wasPressed(ACTION_CONFIRM)) {
         enterFormation(state);
       }
     } else if (state.screen === SCREEN_SELECT_FORMATION) {

@@ -1,13 +1,14 @@
 // Screenshot staging: each shot sets the world to one exact, deterministic
 // scene, so the screenshots are real renders of this game's own code.
 // Shots (8 Des 2026, revisi Hadi — masing-masing tampil SATU hal):
-// 1-match = di lapangan aja (main biasa, TANPA momen gol), 2-select = layar
-// pilih tim, 3-formation = layar formasi + susunan pemain, 4-fulltime =
-// statistik kedua tim. Staging 'goal' lama (momen gol Fajar) tetap ada di
-// kode sebagai bukti fitur gol (banner, kiper tergeletak, tribun bersorak),
-// hanya tidak dipakai di set screenshot.
+// 1-match = di lapangan aja (main biasa, TANPA momen gol), 2-title = layar
+// judul KAMPUNG DERBY (pilih tim DIHAPUS 8 Des 15:09 WIB, perintah Hadi —
+// di gambar rekomendasi tidak ada pilih tim), 3-formation = layar Atur Tim
+// + susunan pemain, 4-fulltime = statistik kedua tim. Staging 'goal' lama
+// (momen gol Fajar) tetap ada di kode sebagai bukti fitur gol (banner,
+// kiper tergeletak, tribun bersorak), hanya tidak dipakai di set screenshot.
 import { PITCH, TEAM_AWAY, TEAM_HOME } from './config.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM } from './render.js';
+import { SCREEN_OVER, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_TITLE } from './render.js';
 
 const CENTRE = { x: PITCH.x + PITCH.w / 2, y: PITCH.y + PITCH.h / 2 };
 
@@ -55,22 +56,33 @@ function stageCommon(state, home, away, clock) {
 }
 
 export function stageShot(name, state) {
-  if (name === 'select') {
-    // SHOT 2 — LAYAR PEMILIHAN TIM SAJA: kartu Harimau vs Elang, Harimau
-    // terpilih (default), tanpa formasi di layar ini.
+  if (name === 'title') {
+    // SHOT 2 — LAYAR JUDUL (ref-1 Hadi): KAMPUNG DERBY + perisai + HARIMAU
+    // (kamu) vs ELANG + MAIN SEKARANG. Pemain dipanggung di posisi kickoff
+    // di belakang overlay redup, seperti layar judul aslinya.
     stageCommon(state, 0, 0, 120);
     state.userTeam = TEAM_HOME;
-    state.selectTeam = 0;
     state.selectFormation = 0;
-    state.screen = SCREEN_SELECT_TEAM;
-    return { screen: SCREEN_SELECT_TEAM, best: state.best };
+    setPlayer(state, TEAM_HOME, 1, PITCH.x + 30, CENTRE.y, 1, 0);
+    setPlayer(state, TEAM_HOME, 2, CENTRE.x - 260, CENTRE.y - 150, 1, 0);
+    setPlayer(state, TEAM_HOME, 5, CENTRE.x - 260, CENTRE.y + 150, 1, 0);
+    setPlayer(state, TEAM_HOME, 9, CENTRE.x + 120, CENTRE.y - 90, 1, 0, 88);
+    setPlayer(state, TEAM_HOME, 10, CENTRE.x - 24, CENTRE.y + 10, 1, 0, 82);
+    setPlayer(state, TEAM_AWAY, 1, PITCH.x + PITCH.w - 30, CENTRE.y, -1, 0);
+    setPlayer(state, TEAM_AWAY, 2, CENTRE.x + 260, CENTRE.y - 150, -1, 0);
+    setPlayer(state, TEAM_AWAY, 5, CENTRE.x + 260, CENTRE.y + 150, -1, 0);
+    setPlayer(state, TEAM_AWAY, 9, CENTRE.x - 120, CENTRE.y - 90, -1, 0, 94);
+    setPlayer(state, TEAM_AWAY, 10, CENTRE.x - 120, CENTRE.y + 90, -1, 0, 90);
+    state.ball.x = CENTRE.x; state.ball.y = CENTRE.y;
+    state.ball.vx = 0; state.ball.vy = 0;
+    state.screen = SCREEN_TITLE;
+    return { screen: SCREEN_TITLE, best: state.best };
   }
   if (name === 'formation') {
     // SHOT 3 — LAYAR ATUR TIM: tim terpilih Harimau, formasi 2-2
     // Seimbang/Normal terpilih, daftar skuad + lapangan mini + panel kanan.
     stageCommon(state, 0, 0, 120);
     state.userTeam = TEAM_HOME;
-    state.selectTeam = 0;
     state.selectFormation = 0;
     state.formations = { home: 'balanced', away: 'balanced' };
     state.mentality = { home: 'seimbang', away: 'seimbang' };

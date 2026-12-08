@@ -9,20 +9,10 @@ import { FONT, PALETTE } from './config.js';
 import { formationSpots, teamStrength } from './world.js';
 
 export const SCREEN_TITLE = 'title';
-export const SCREEN_SELECT_TEAM = 'select-team';
 export const SCREEN_SELECT_FORMATION = 'select-formation';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
-
-// Layout layar pilih (dipakai render + hit-test klik di main.js).
-export const SELECT_LAYOUT = {
-  teamCards: [
-    { x: 140, y: 140, w: 460, h: 300 },
-    { x: 680, y: 140, w: 460, h: 300 },
-  ],
-  nextBtn: { x: 1010, y: 618, w: 220, h: 56 },
-};
 
 // Skor dengan tim yang dipilih pemain di kiri (ikut urutan tim pilihan).
 function userScorePair(state) {
@@ -941,96 +931,6 @@ function drawTitle(ctx, state) {
   ctx.fillText('MAIN SEKARANG', FIELD.width / 2, 644);
 }
 
-// ---- Layar pilih tim (ala game PS) ----------------------------------------
-// Dua kartu tim bersebelahan; yang dipilih ber-border emas + lencana
-// "TIM KAMU". Tanpa formasi di layar ini (formasi di layar berikutnya).
-function drawTeamSelect(ctx, state) {
-  ctx.fillStyle = 'rgba(8,12,20,0.72)';
-  ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `bold 54px ${FONT}`;
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#1e2a5a';
-  ctx.strokeText('PILIH TIM', FIELD.width / 2, 76);
-  ctx.fillStyle = '#facc15';
-  ctx.fillText('PILIH TIM', FIELD.width / 2, 76);
-  // Subjudul di atas latar gelap.
-  ctx.fillStyle = 'rgba(10,14,22,0.85)';
-  roundRect(ctx, FIELD.width / 2 - 250, 98, 500, 32, 8);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `20px ${FONT}`;
-  ctx.fillText('Pilih tim yang kamu kendalikan di derby ini', FIELD.width / 2, 118);
-  const teams = [TEAM_HOME, TEAM_AWAY];
-  const roles = { 1: 'KIPER', 2: 'BEK', 5: 'BEK', 9: 'PENYERANG', 10: 'PENYERANG' };
-  teams.forEach((team, i) => {
-    const c = SELECT_LAYOUT.teamCards[i];
-    const selected = state.selectTeam === i;
-    ctx.fillStyle = selected ? 'rgba(20,26,40,0.96)' : 'rgba(10,14,22,0.88)';
-    roundRect(ctx, c.x, c.y, c.w, c.h, 12);
-    ctx.fill();
-    ctx.lineWidth = selected ? 5 : 2;
-    ctx.strokeStyle = selected ? PALETTE.gold : 'rgba(255,255,255,0.25)';
-    ctx.stroke();
-    // Pita warna tim + nama + perisai kecil di kiri pita.
-    ctx.fillStyle = team.colour;
-    roundRect(ctx, c.x, c.y, c.w, 70, 12);
-    ctx.fill();
-    ctx.fillRect(c.x, c.y + 58, c.w, 12);
-    drawShield(ctx, c.x + 44, c.y + 35, 46, 54, team);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `bold 34px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${team.name} FC`, c.x + c.w / 2, c.y + 36);
-    // Lencana TIM KAMU pada kartu terpilih.
-    if (selected) {
-      ctx.fillStyle = PALETTE.gold;
-      roundRect(ctx, c.x + c.w - 168, c.y + 82, 152, 32, 16);
-      ctx.fill();
-      ctx.fillStyle = '#1f2937';
-      ctx.font = `bold 17px ${FONT}`;
-      ctx.fillText('★ TIM KAMU', c.x + c.w - 92, c.y + 99);
-    }
-    // Daftar 5 pemain: nomor + nama + peran. Baris mulai y+128, jarak 36 —
-    // baris ke-5 (lencana 30px) harus muat di dalam kartu (bawah 440).
-    const names = NAMES[team.key];
-    ctx.textAlign = 'left';
-    [1, 2, 5, 9, 10].forEach((num, ri) => {
-      const ry = c.y + 128 + ri * 36;
-      ctx.fillStyle = team.colour;
-      roundRect(ctx, c.x + 28, ry - 15, 34, 30, 5);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold 19px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText(String(num), c.x + 45, ry + 1);
-      ctx.fillStyle = PALETTE.text;
-      ctx.font = `bold 21px ${FONT}`;
-      ctx.textAlign = 'left';
-      ctx.fillText(names[num].toUpperCase(), c.x + 78, ry + 1);
-      ctx.fillStyle = PALETTE.muted;
-      ctx.font = `16px ${FONT}`;
-      ctx.textAlign = 'right';
-      ctx.fillText(roles[num], c.x + c.w - 28, ry + 1);
-    });
-  });
-  // Tombol LANJUT + petunjuk kontrol.
-  const nb = SELECT_LAYOUT.nextBtn;
-  ctx.fillStyle = PALETTE.gold;
-  roundRect(ctx, nb.x, nb.y, nb.w, nb.h, 10);
-  ctx.fill();
-  ctx.fillStyle = '#1f2937';
-  ctx.font = `bold 22px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('LANJUT ▸', nb.x + nb.w / 2, nb.y + nb.h / 2 + 1);
-  ctx.fillStyle = PALETTE.muted;
-  ctx.font = `19px ${FONT}`;
-  ctx.fillText('← → pilih tim  •  Enter / klik LANJUT untuk lanjut', FIELD.width / 2, 652);
-}
-
 // ---- Layar ATUR TIM (8 Des 2026 — referensi Hadi "ATUR TIM HARIMAU") -----
 // Kiri: daftar skuad 9 pemain (nomor + nama + STARTER/CADANGAN + CPT/TBK/
 // TKL). Tengah: lapangan mini portrait dengan posisi formasi (ketuk posisi
@@ -1501,7 +1401,6 @@ export function createRenderer(canvas) {
     }
     drawGoalBanner(ctx, state);
     if (state.screen === SCREEN_TITLE) drawTitle(ctx, state);
-    else if (state.screen === SCREEN_SELECT_TEAM) drawTeamSelect(ctx, state);
     else if (state.screen === SCREEN_SELECT_FORMATION) drawManageTeam(ctx, state);
     else if (state.screen === SCREEN_PAUSED) drawPaused(ctx);
     else if (state.screen === SCREEN_OVER) drawOver(ctx, state);

@@ -174,12 +174,12 @@ export function createWorld(random) {
     random,
     muted: false,
     best: 0,
-    // Pilihan pemain (layar pilih tim + formasi, ala game PS):
-    // userTeam = tim yang dikendalikan; formations per tim (lawan selalu
-    // 'balanced'); selectTeam/selectFormation = indeks pilihan di layar.
+    // Pilihan pemain (layar Atur Tim, ala game PS):
+    // userTeam = tim yang dikendalikan (selalu Harimau — layar pilih tim
+    // dihapus 8 Des 15:09 WIB, perintah Hadi); formations per tim (lawan
+    // selalu 'balanced'); selectFormation = indeks formasi di layar.
     userTeam: TEAM_HOME,
     formations: { home: 'balanced', away: 'balanced' },
-    selectTeam: 0,
     selectFormation: 0,
     // ATUR TIM (8 Des 2026, referensi Hadi): starter per slot (tukar di
     // layar), mentalitas + pressing per tim (lawan selalu Seimbang/Normal).
