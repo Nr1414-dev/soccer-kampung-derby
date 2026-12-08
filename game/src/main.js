@@ -6,11 +6,11 @@
 // ?seed=N fixes the random pattern. ?shot=match|select|formation|fulltime
 // (with &seed=N) stages that scene instead of running the loop, paints it
 // twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, FIELD, FORMATIONS, STEP, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { BEST_KEY, FIELD, FORMATIONS, MENTALITIES, PRESSINGS, SQUADS, STEP, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, passBall, shootBall, startMatch, updateWorld, EVENT_OVER } from './world.js';
+import { createWorld, passBall, shootBall, startMatch, swapIntoSlot, updateWorld, EVENT_OVER } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PASS, ACTION_PAUSE, ACTION_SHOOT, createInput } from './input.js';
-import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM, SCREEN_TITLE, SELECT_LAYOUT } from './render.js';
+import { createRenderer, manageLayout, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_SELECT_FORMATION, SCREEN_SELECT_TEAM, SCREEN_TITLE, SELECT_LAYOUT } from './render.js';
 import { stageShot } from './shots.js';
 import { createSound } from './sound.js';
 
@@ -59,6 +59,15 @@ function runShot(name) {
 
 function inRect(p, r) {
   return p && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+}
+
+function enterFormation(state) {
+  // Masuk layar ATUR TIM: posisi + pemain default terpilih = Budi (slot 4),
+  // seperti referensi Hadi.
+  state.screen = SCREEN_SELECT_FORMATION;
+  state.manageSlot = 4;
+  state.managePlayer = state.starters[state.userTeam.key][4];
+  setStatus('Atur tim.');
 }
 
 function teamNames(state) {
@@ -122,40 +131,63 @@ if (shot) {
           state.userTeam = hit === 0 ? TEAM_HOME : TEAM_AWAY;
           sound.unlock();
         } else if (inRect(ptr, SELECT_LAYOUT.nextBtn)) {
-          state.screen = SCREEN_SELECT_FORMATION;
-          setStatus('Pilih formasi.');
+          enterFormation(state);
         }
       } else if (input.wasPressed(ACTION_CONFIRM)) {
-        state.screen = SCREEN_SELECT_FORMATION;
-        setStatus('Pilih formasi.');
+        enterFormation(state);
       }
     } else if (state.screen === SCREEN_SELECT_FORMATION) {
-      // Atas/bawah (atau klik kartu) pilih formasi; Enter / MULAI kick-off.
+      // Layar ATUR TIM: ketuk posisi di lapangan lalu ketuk pemain di
+      // daftar = tukar (atau sebaliknya); klik tombol formasi / mentalitas
+      // / pressing = ubah pilihan; KICK OFF! / Enter = mulai. Atas/bawah
+      // tetap ganti formasi.
+      const layout = manageLayout(state);
+      const hit = (list) => list.findIndex((c) => inRect(ptr, c));
       const pickForm = (i) => {
         state.selectFormation = i;
         state.formations[state.userTeam.key] = FORMATIONS[i].id;
         sound.unlock();
       };
-      if (input.wasPressed('up')) pickForm((state.selectFormation + FORMATIONS.length - 1) % FORMATIONS.length);
-      if (input.wasPressed('down')) pickForm((state.selectFormation + 1) % FORMATIONS.length);
-      const ptr = input.pointer();
-      if (ptr) {
-        const hit = SELECT_LAYOUT.formationCards.findIndex((c) => inRect(ptr, c));
-        if (hit >= 0) {
-          pickForm(hit);
-        } else if (inRect(ptr, SELECT_LAYOUT.startBtn)) {
-          sound.unlock();
-          sound.whistle(false);
-          startMatch(state);
-          const { user, opp } = teamNames(state);
-          setStatus(`Pertandingan dimulai: ${user.name} melawan ${opp.name}.`);
-        }
-      } else if (input.wasPressed(ACTION_CONFIRM)) {
+      const kickoff = () => {
         sound.unlock();
         sound.whistle(false);
         startMatch(state);
         const { user, opp } = teamNames(state);
         setStatus(`Pertandingan dimulai: ${user.name} melawan ${opp.name}.`);
+      };
+      if (input.wasPressed('up')) pickForm((state.selectFormation + FORMATIONS.length - 1) % FORMATIONS.length);
+      if (input.wasPressed('down')) pickForm((state.selectFormation + 1) % FORMATIONS.length);
+      const ptr = input.pointer();
+      if (ptr) {
+        const formHit = hit(layout.formationBtns);
+        const mentHit = hit(layout.mentalityBtns);
+        const pressHit = hit(layout.pressingBtns);
+        const spotHit = hit(layout.spots);
+        const rowHit = hit(layout.rows);
+        if (formHit >= 0) {
+          pickForm(formHit);
+        } else if (mentHit >= 0) {
+          state.mentality[state.userTeam.key] = MENTALITIES[mentHit].id;
+          sound.unlock();
+        } else if (pressHit >= 0) {
+          state.pressing[state.userTeam.key] = PRESSINGS[pressHit].id;
+          sound.unlock();
+        } else if (inRect(ptr, layout.kickoffBtn)) {
+          kickoff();
+        } else if (spotHit >= 0) {
+          state.manageSlot = spotHit;
+          // Bila pemain sudah dipilih di daftar, langsung tempatkan.
+          if (state.managePlayer != null) swapIntoSlot(state, state.userTeam.key, spotHit, state.managePlayer);
+          sound.unlock();
+        } else if (rowHit >= 0) {
+          const member = SQUADS[state.userTeam.key][rowHit];
+          state.managePlayer = member.num;
+          // Bila posisi sudah dipilih di lapangan, langsung tukar.
+          if (state.manageSlot != null) swapIntoSlot(state, state.userTeam.key, state.manageSlot, member.num);
+          sound.unlock();
+        }
+      } else if (input.wasPressed(ACTION_CONFIRM)) {
+        kickoff();
       }
     } else if (state.screen === SCREEN_PLAY) {
       if (input.wasPressed(ACTION_PAUSE)) {

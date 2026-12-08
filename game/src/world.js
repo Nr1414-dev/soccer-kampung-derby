@@ -1,7 +1,7 @@
 // Kampung Derby simulation: 5v5 top-down soccer on a fixed pitch.
 // Harimau (red) defends the left goal and attacks right; Elang (blue) the
 // reverse. One match lasts MATCH_SECONDS; the clock only runs in play.
-import { AI, BALL, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { AI, BALL, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, SQUADS, STAMINA, TEAM_AWAY, TEAM_HOME } from './config.js';
 
 export const EVENT_GOAL = 'goal';
 export const EVENT_OVER = 'over';
@@ -19,28 +19,28 @@ const FORMATION_SPOTS = {
   balanced: (attacking, gx) => [
     { role: 'GK', num: 1, x: gx, y: CENTRE.y },
     { role: 'DF', num: 2, x: CENTRE.x - attacking * 260, y: CENTRE.y - 150 },
-    { role: 'DF', num: 3, x: CENTRE.x - attacking * 260, y: CENTRE.y + 150 },
+    { role: 'DF', num: 5, x: CENTRE.x - attacking * 260, y: CENTRE.y + 150 },
     { role: 'FW', num: 9, x: CENTRE.x + attacking * 120, y: CENTRE.y - 90 },
     { role: 'FW', num: 10, x: CENTRE.x + attacking * 120, y: CENTRE.y + 90 },
   ],
   diamond: (attacking, gx) => [
     { role: 'GK', num: 1, x: gx, y: CENTRE.y },
     { role: 'DF', num: 2, x: CENTRE.x - attacking * 320, y: CENTRE.y },
-    { role: 'MF', num: 3, x: CENTRE.x - attacking * 100, y: CENTRE.y - 170 },
+    { role: 'MF', num: 5, x: CENTRE.x - attacking * 100, y: CENTRE.y - 170 },
     { role: 'MF', num: 9, x: CENTRE.x - attacking * 100, y: CENTRE.y + 170 },
     { role: 'FW', num: 10, x: CENTRE.x + attacking * 180, y: CENTRE.y },
   ],
   attack: (attacking, gx) => [
     { role: 'GK', num: 1, x: gx, y: CENTRE.y },
     { role: 'DF', num: 2, x: CENTRE.x - attacking * 300, y: CENTRE.y },
-    { role: 'FW', num: 3, x: CENTRE.x + attacking * 60, y: CENTRE.y - 180 },
+    { role: 'FW', num: 5, x: CENTRE.x + attacking * 60, y: CENTRE.y - 180 },
     { role: 'FW', num: 9, x: CENTRE.x + attacking * 150, y: CENTRE.y },
     { role: 'FW', num: 10, x: CENTRE.x + attacking * 60, y: CENTRE.y + 180 },
   ],
   defend: (attacking, gx) => [
     { role: 'GK', num: 1, x: gx, y: CENTRE.y },
     { role: 'DF', num: 2, x: CENTRE.x - attacking * 280, y: CENTRE.y - 170 },
-    { role: 'DF', num: 3, x: CENTRE.x - attacking * 320, y: CENTRE.y },
+    { role: 'DF', num: 5, x: CENTRE.x - attacking * 320, y: CENTRE.y },
     { role: 'DF', num: 9, x: CENTRE.x - attacking * 280, y: CENTRE.y + 170 },
     { role: 'FW', num: 10, x: CENTRE.x + attacking * 150, y: CENTRE.y },
   ],
@@ -52,18 +52,53 @@ export function formationSpots(team, formId) {
   return (FORMATION_SPOTS[formId] ?? FORMATION_SPOTS.balanced)(attacking, gx);
 }
 
-function formation(team, formId) {
-  const names = NAMES[team.key];
-  return formationSpots(team, formId).map((s) => ({ ...s, name: names[s.num] }));
+function formation(team, formId, starters) {
+  // Susunan starter per SLOT (indeks), bukan per nomor: formasi bisa
+  // mengubah peran slot, dan tukar pemain di layar ATUR TIM mengubah
+  // nomor di slot itu. stats dari data skuad (CPT/TBK/TKL).
+  return formationSpots(team, formId).map((s, i) => {
+    const num = starters[i];
+    const m = SQUADS[team.key].find((x) => x.num === num);
+    return { ...s, num, name: m ? m.name : NAMES[team.key][num], stats: statsFor(team.key, num) };
+  });
+}
+
+// Data skuad per nomor (CPT/TBK/TKL) — fallback 70 bila nomor tak dikenal.
+function statsFor(teamKey, num) {
+  const m = SQUADS[teamKey].find((s) => s.num === num);
+  return m ? { cpt: m.cpt, tbk: m.tbk, tkl: m.tkl } : { cpt: 70, tbk: 70, tkl: 70 };
+}
+
+// Tukar pemain di layar ATUR TIM: masukkan nomor skuad ke slot starter.
+// Bila nomor itu sudah starter di slot lain, kedua starter bertukar slot;
+// bila cadangan, ia menggantikan starter lama (yang jadi cadangan).
+export function swapIntoSlot(state, teamKey, slot, squadNum) {
+  const starters = state.starters[teamKey];
+  if (!starters || starters[slot] === squadNum) return false;
+  const other = starters.indexOf(squadNum);
+  if (other >= 0) starters[other] = starters[slot];
+  starters[slot] = squadNum;
+  return true;
+}
+
+// KEKUATAN TIM (layar ATUR TIM): rata-rata CPT/TBK/TKL 4 pemain lapangan
+// starter (kiper TIDAK dihitung), dibulatkan. Buktinya: starter Harimau
+// CPT (70+76+84+80)/4 = 77,5 -> 78; TBK (60+68+82+88)/4 = 74,5 -> 75;
+// TKL (86+78+58+64)/4 = 71,5 -> 72 — sama persis dengan referensi Hadi.
+export function teamStrength(state, teamKey) {
+  const starters = state.starters[teamKey];
+  const outfield = starters.slice(1).map((num) => statsFor(teamKey, num));
+  const avg = (k) => Math.round(outfield.reduce((a, s) => a + s[k], 0) / outfield.length);
+  return { cpt: avg('cpt'), tbk: avg('tbk'), tkl: avg('tkl') };
 }
 
 export function formationById(id) {
   return FORMATIONS.find((f) => f.id === id) ?? FORMATIONS[0];
 }
 
-function makePlayer(team, spot) {
+function makePlayer(team, spot, slot) {
   return {
-    team, role: spot.role, num: spot.num, name: spot.name,
+    team, role: spot.role, num: spot.num, name: spot.name, slot, stats: spot.stats,
     x: spot.x, y: spot.y, homeX: spot.x, homeY: spot.y,
     vx: 0, vy: 0, fx: team === TEAM_HOME ? 1 : -1, fy: 0,
     tackleCd: 0, shootCd: 0, passCd: 0, receiveCd: 0, controlled: false, celebrate: false, lying: false,
@@ -73,20 +108,23 @@ function makePlayer(team, spot) {
 
 function resetPositions(state, kickoffTeam) {
   for (const p of state.players) {
-    // Formasi PER TIM: tim yang dipilih pakai formasi pilihan pemain, lawan
-    // selalu 2-2 Seimbang. Cocokkan berdasarkan NOMOR (bukan peran), karena
-    // formasi bisa mengubah peran seorang pemain (mis. Joko DF -> FW di
-    // 1-3 Menyerang) — peran diambil dari formasi yang aktif.
+    // Formasi PER TIM + starter PER SLOT: nomor/nama/stats/peran pemain
+    // diambil dari starter slot itu (tukar pemain di layar ATUR TIM
+    // langsung tercermin di sini, termasuk sesudah gol).
     const formId = state.formations[p.team.key];
-    const spots = formation(p.team, formId);
-    const spot = spots.find((s) => s.num === p.num);
+    const spot = formation(p.team, formId, state.starters[p.team.key])[p.slot];
+    p.num = spot.num;
+    p.name = spot.name;
+    p.stats = spot.stats;
     p.role = spot.role;
     p.x = spot.x; p.y = spot.y; p.homeX = spot.x; p.homeY = spot.y;
     p.vx = 0; p.vy = 0; p.tackleCd = 0; p.shootCd = 0; p.passCd = 0; p.celebrate = false; p.lying = false;
     p.stamina = STAMINA.max; p.exhausted = false;
     p.fx = p.team === TEAM_HOME ? 1 : -1; p.fy = 0;
   }
-  const kicker = state.players.find((p) => p.team === kickoffTeam && p.num === 10);
+  // Kick-off selalu diambil pemain slot 4 (FW terakhir di semua formasi)
+  // — nomornya bisa berubah bila starter ditukar (mis. Budi <-> Ucup).
+  const kicker = state.players.find((p) => p.team === kickoffTeam && p.slot === 4);
   state.ball.x = CENTRE.x; state.ball.y = CENTRE.y;
   state.ball.z = 0; state.ball.vz = 0; state.ball.vx = 0; state.ball.vy = 0;
   state.ball.owner = kicker;
@@ -102,9 +140,11 @@ function resetPositions(state, kickoffTeam) {
 }
 
 export function createWorld(random) {
+  // Starter kanonis per SLOT (indeks formasi): [GK, DF, DF, FW, FW] di 2-2.
+  const starters = { home: [1, 2, 5, 9, 10], away: [1, 2, 5, 9, 10] };
   const players = [];
   for (const team of [TEAM_HOME, TEAM_AWAY]) {
-    for (const spot of formation(team, 'balanced')) players.push(makePlayer(team, spot));
+    formation(team, 'balanced', starters[team.key]).forEach((spot, slot) => players.push(makePlayer(team, spot, slot)));
   }
   const state = {
     screen: 'title',
@@ -141,6 +181,15 @@ export function createWorld(random) {
     formations: { home: 'balanced', away: 'balanced' },
     selectTeam: 0,
     selectFormation: 0,
+    // ATUR TIM (8 Des 2026, referensi Hadi): starter per slot (tukar di
+    // layar), mentalitas + pressing per tim (lawan selalu Seimbang/Normal).
+    starters,
+    mentality: { home: 'seimbang', away: 'seimbang' },
+    pressing: { home: 'normal', away: 'normal' },
+    // Pilihan di layar ATUR TIM: slot yang dipilih di lapangan + pemain
+    // yang dipilih di daftar (default Budi, seperti referensi).
+    manageSlot: 4,
+    managePlayer: 10,
   };
   resetPositions(state, TEAM_HOME);
   return state;
@@ -230,13 +279,19 @@ export function shootBall(state) {
   if (!carrier) return false;
   if (carrier.shootCd > 0) return false;
   carrier.shootCd = PLAYER.shootCooldown;
+  // TBK (tembak): penembak bagus menendang lebih keras + lebih akurat
+  // (simpangan bidikan mengecil). TBK 88 -> power 1,07 & simpangan ±65;
+  // TBK 40 -> power 0,95 & simpangan ±84.
+  const tbk = carrier.stats?.tbk ?? 70;
+  const power = 0.85 + tbk / 400;
+  const spread = 1 - tbk / 250;
   const goalX = carrier.team === TEAM_HOME ? RIGHT_GOAL_X : LEFT_GOAL_X;
-  const aimY = CENTRE.y + (state.random ? state.random.range(-100, 100) : 0) + carrier.fy * 40;
+  const aimY = CENTRE.y + (state.random ? state.random.range(-100, 100) * spread : 0) + carrier.fy * 40;
   const dx = goalX - state.ball.x;
   const dy = aimY - state.ball.y;
   const d = Math.hypot(dx, dy);
-  state.ball.vx = (dx / d) * BALL.shootSpeed;
-  state.ball.vy = (dy / d) * BALL.shootSpeed;
+  state.ball.vx = (dx / d) * BALL.shootSpeed * power;
+  state.ball.vy = (dy / d) * BALL.shootSpeed * power;
   state.ball.vz = 110;
   state.ball.owner = null;
   state.ball.receiver = null;
@@ -280,6 +335,29 @@ function awardGoal(state, team) {
       life: state.random ? state.random.range(0.9, 1.8) : 1.2,
     });
   }
+}
+
+// Tekel dengan TKL (tekel): peluang berhasil 0,55 + TKL/250 (TKL 92 ->
+// 92%, TKL 50 -> 75%). Gagal = tekel meleset (cooldown tetap jalan, bola
+// tidak berpindah). Dipakai kiper + AI + pemain yang dikendalikan.
+export function tryTackle(state, p) {
+  const carrier = state.ball.owner;
+  if (!carrier || carrier.team === p.team || p.tackleCd > 0 || carrier.receiveCd > 0) return false;
+  if (dist(p, carrier) >= PLAYER.tackleRange) return false;
+  p.tackleCd = PLAYER.tackleCooldown;
+  const tkl = p.stats?.tkl ?? 70;
+  const roll = state.random ? state.random.next() : Math.random();
+  if (roll >= 0.55 + tkl / 250) return false;
+  state.ball.owner = p;
+  state.ball.receiver = null;
+  state.ball.passer = null;
+  state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0; state.ball.vz = 0;
+  state.ball.lastTouch = p.team;
+  p.receiveCd = 0.25;
+  state.stats.tackles += 1;
+  teamStats(state, p.team).tackles += 1;
+  if (p.team === state.userTeam) setControlled(state, p);
+  return true;
 }
 
 function goalKick(state, defendingTeam) {
@@ -392,10 +470,18 @@ function staminaFactor(p) {
   return p.exhausted ? STAMINA.slowFactor : 1;
 }
 
-function updateStamina(p, dt) {
+// CPT (cepat): pemain cepat berlari lebih kencang. CPT 94 -> x1,22;
+// CPT 60 -> x1,05; CPT 40 -> x0,95.
+function cptFactor(p) {
+  return 0.75 + (p.stats?.cpt ?? 70) / 200;
+}
+
+function updateStamina(p, dt, drainMult = 1) {
   // Sprint menguras, selain itu pulih. Kehabisan = melambat sampai pulih.
+  // drainMult dari PRESSING tim (Ketat = 1,8x — pressing agresif bikin
+  // stamina cepat habis; Santai = 0,8x).
   const sp = Math.hypot(p.vx, p.vy);
-  if (sp > STAMINA.sprintSpeed) p.stamina -= STAMINA.drain * dt;
+  if (sp > STAMINA.sprintSpeed) p.stamina -= STAMINA.drain * drainMult * dt;
   else p.stamina += STAMINA.regen * dt;
   p.stamina = Math.max(0, Math.min(STAMINA.max, p.stamina));
   if (p.stamina <= 0) p.exhausted = true;
@@ -410,7 +496,7 @@ function steer(p, tx, ty, maxSpeed, dt) {
     p.vx *= 0.8; p.vy *= 0.8;
     return;
   }
-  const sp = Math.min(maxSpeed * staminaFactor(p), d * 4);
+  const sp = Math.min(maxSpeed * cptFactor(p) * staminaFactor(p), d * 4);
   p.vx += ((dx / d) * sp - p.vx) * Math.min(1, dt * 8);
   p.vy += ((dy / d) * sp - p.vy) * Math.min(1, dt * 8);
   if (Math.hypot(p.vx, p.vy) > 12) {
@@ -461,49 +547,37 @@ function updateAi(state, dt) {
       }
       // The keeper tackles like any defender: a carrier dribbling past
       // the line must be stopped, not watched.
-      if (b.owner && b.owner.team !== p.team && p.tackleCd <= 0 && b.owner.receiveCd <= 0 && dist(p, b.owner) < PLAYER.tackleRange) {
-        b.owner = p;
-        b.receiver = null;
-        b.passer = null;
-        b.vx = 0; b.vy = 0; b.z = 0; b.vz = 0;
-        b.lastTouch = p.team;
-        p.tackleCd = PLAYER.tackleCooldown;
-        p.receiveCd = 0.25;
-        state.stats.tackles += 1;
-        teamStats(state, p.team).tackles += 1;
-        if (p.team === state.userTeam) setControlled(state, p);
-      }
+      tryTackle(state, p);
       continue;
     }
     const shift = (b.x - CENTRE.x) * 0.32;
     let tx = p.homeX + shift;
     let ty = p.homeY + (b.y - CENTRE.y) * 0.22;
     let speed = AI.supportSpeed;
+    // PRESSING tim: Ketat = pressing lebih kencang, Santai = lebih pelan.
+    const pressSpeed = AI.pressSpeed * (state.pressing[p.team.key] === 'ketat' ? 1.15 : state.pressing[p.team.key] === 'santai' ? 0.85 : 1);
     const presser = nearestFreeToBall(state, p.team);
+    let chasing = false;
     if (b.owner && b.owner.team !== p.team && presser === p) {
       // Press the carrier.
-      tx = b.x; ty = b.y; speed = AI.pressSpeed;
+      tx = b.x; ty = b.y; speed = pressSpeed; chasing = true;
     } else if (b.owner && b.owner.team === p.team && p.role === 'FW') {
       // Penyerang tim yang menguasai bola maju mencari ruang.
       tx = p.homeX + shift + attackDir * 90;
       ty = p.homeY + (b.y - CENTRE.y) * 0.3;
     } else if (!b.owner && nearestFreeToBall(state, p.team) === p) {
-      tx = b.x; ty = b.y; speed = AI.pressSpeed;
+      tx = b.x; ty = b.y; speed = pressSpeed; chasing = true;
+    }
+    // MENTALITAS tim: Bertahan menarik pemain ke belakang (ke gawang
+    // sendiri), Menyerang mendorong maju — kecuali saat sedang pressing
+    // (mengejar bola). Kiper tidak kena (cabang GK terpisah di atas).
+    if (!chasing) {
+      const ment = state.mentality[p.team.key];
+      tx += attackDir * (ment === 'menyerang' ? 70 : ment === 'bertahan' ? -60 : 0);
     }
     steer(p, tx, ty, speed, dt);
     // Tackle: close to the carrier and ready (not during first-touch grace).
-    if (b.owner && b.owner.team !== p.team && p.tackleCd <= 0 && b.owner.receiveCd <= 0 && dist(p, b.owner) < PLAYER.tackleRange) {
-      b.owner = p;
-      b.receiver = null;
-      b.passer = null;
-      b.vx = 0; b.vy = 0; b.z = 0; b.vz = 0;
-      b.lastTouch = p.team;
-      p.tackleCd = PLAYER.tackleCooldown;
-      p.receiveCd = 0.25;
-      state.stats.tackles += 1;
-      teamStats(state, p.team).tackles += 1;
-      if (p.team === state.userTeam) setControlled(state, p);
-    }
+    tryTackle(state, p);
   }
 }
 
@@ -511,7 +585,7 @@ function updateControlled(state, input, dt) {
   const p = state.controlled;
   if (!p) return;
   const axis = input.axis();
-  let speed = PLAYER.walkSpeed * staminaFactor(p);
+  let speed = PLAYER.walkSpeed * staminaFactor(p) * cptFactor(p);
   if (state.ball.owner === p) speed *= 0.88;
   const len = Math.hypot(axis.x, axis.y) || 1;
   const tx = (axis.x / len) * speed;
@@ -523,20 +597,8 @@ function updateControlled(state, input, dt) {
     p.fy = axis.y / len;
   }
   // Proximity tackle: the controlled player wins the ball like any AI
-  // player when close to the carrier (same range and cooldown).
-  const carrier = state.ball.owner;
-  if (carrier && carrier.team !== p.team && p.tackleCd <= 0 && carrier.receiveCd <= 0
-    && dist(p, carrier) < PLAYER.tackleRange) {
-    state.ball.owner = p;
-    state.ball.receiver = null;
-    state.ball.passer = null;
-    state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0; state.ball.vz = 0;
-    state.ball.lastTouch = p.team;
-    p.tackleCd = PLAYER.tackleCooldown;
-    p.receiveCd = 0.25;
-    state.stats.tackles += 1;
-    teamStats(state, p.team).tackles += 1;
-  }
+  // player when close to the carrier (same range, cooldown and TKL roll).
+  tryTackle(state, p);
   // Switch control to the USER team's player nearest a loose ball.
   if (!state.ball.owner || state.ball.owner.team !== state.userTeam) {
     const near = nearestToBall(state, state.userTeam);
@@ -578,7 +640,9 @@ export function updateWorld(state, input, dt, sound) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     clampToPitch(p);
-    updateStamina(p, dt);
+    // PRESSING tim menentukan seberapa cepat stamina terkuras saat sprint.
+    const press = state.pressing[p.team.key];
+    updateStamina(p, dt, press === 'ketat' ? 1.8 : press === 'santai' ? 0.8 : 1);
   }
   const beforeGoals = state.stats.goals;
   updateBall(state, dt);

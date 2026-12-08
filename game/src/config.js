@@ -12,10 +12,59 @@ export const TEAM_AWAY = { key: 'away', name: 'ELANG', short: 'ELA', colour: '#3
 
 // Nama pemain (v3, Hadi 8 Des 08:07 WIB): satu kata, Indonesia/kampung,
 // jadi data pemain — bukan teks tempelan screenshot.
+// REVISI 8 Des 14:34 WIB (referensi "ATUR TIM" Hadi, konsisten di dua
+// gambar): Joko nomor 5 (bukan 3), Dedi nomor 5 (bukan 3).
 export const NAMES = {
-  home: { 1: 'Slamet', 2: 'Bambang', 3: 'Joko', 9: 'Agus', 10: 'Budi' },
-  away: { 1: 'Rizky', 2: 'Andi', 3: 'Dedi', 9: 'Fajar', 10: 'Eko' },
+  home: { 1: 'Slamet', 2: 'Bambang', 5: 'Joko', 9: 'Agus', 10: 'Budi' },
+  away: { 1: 'Rizky', 2: 'Andi', 5: 'Dedi', 9: 'Fajar', 10: 'Eko' },
 };
+
+// SKUAD 9 pemain per tim (8 Des 2026 — layar ATUR TIM, referensi Hadi).
+// CPT = cepat, TBK = tembak, TKL = tekel (skala 40-94). Urutan = urutan
+// tampil di daftar skuad referensi: kiper starter, kiper cadangan, lalu
+// pemain lapangan starter, lalu cadangan.
+// Cadangan Elang (Bagas/Rian/Yoga/Danu) dibuat fiktif gaya sama — Hadi
+// boleh ganti nama/statistiknya; starter Elang tetap kanonis.
+export const SQUADS = {
+  home: [
+    { num: 1, name: 'Slamet', cpt: 60, tbk: 40, tkl: 80 },
+    { num: 12, name: 'Dimas', cpt: 74, tbk: 45, tkl: 70 },
+    { num: 2, name: 'Bambang', cpt: 70, tbk: 60, tkl: 86 },
+    { num: 5, name: 'Joko', cpt: 76, tbk: 68, tkl: 78 },
+    { num: 9, name: 'Agus', cpt: 84, tbk: 82, tkl: 58 },
+    { num: 10, name: 'Budi', cpt: 80, tbk: 88, tkl: 64 },
+    { num: 4, name: 'Wawan', cpt: 64, tbk: 66, tkl: 92 },
+    { num: 7, name: 'Ucup', cpt: 94, tbk: 62, tkl: 56 },
+    { num: 11, name: 'Asep', cpt: 72, tbk: 94, tkl: 50 },
+  ],
+  away: [
+    { num: 1, name: 'Rizky', cpt: 62, tbk: 42, tkl: 78 },
+    { num: 12, name: 'Bagas', cpt: 72, tbk: 48, tkl: 68 },
+    { num: 2, name: 'Andi', cpt: 71, tbk: 58, tkl: 84 },
+    { num: 5, name: 'Dedi', cpt: 75, tbk: 66, tkl: 80 },
+    { num: 9, name: 'Fajar', cpt: 83, tbk: 85, tkl: 56 },
+    { num: 10, name: 'Eko', cpt: 79, tbk: 86, tkl: 62 },
+    { num: 4, name: 'Rian', cpt: 66, tbk: 64, tkl: 90 },
+    { num: 7, name: 'Yoga', cpt: 92, tbk: 60, tkl: 58 },
+    { num: 11, name: 'Danu', cpt: 70, tbk: 92, tkl: 52 },
+  ],
+};
+
+// MENTALITAS + PRESSING (8 Des 2026 — layar ATUR TIM, referensi Hadi).
+// Keduanya MEMPENGARUHI permainan (bukan pajangan): mentalitas menggeser
+// posisi bertahan/menyerang tim, pressing mengatur kecepatan pressing +
+// seberapa cepat stamina terkuras (lihat world.js).
+export const MENTALITIES = [
+  { id: 'bertahan', name: 'Bertahan' },
+  { id: 'seimbang', name: 'Seimbang' },
+  { id: 'menyerang', name: 'Menyerang' },
+];
+
+export const PRESSINGS = [
+  { id: 'santai', name: 'Santai' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'ketat', name: 'Ketat' },
+];
 
 export const PLAYER = {
   radius: 19,

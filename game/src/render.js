@@ -4,9 +4,9 @@
 // dunia ke layar: garis jauh lebih pendek + lebih tinggi, garis dekat lebih
 // panjang + lebih rendah, pemain digambar sebagai figur utuh dengan skala
 // menurut kedalaman. Canvas 2D, 1280x720.
-import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, NAMES, PITCH, PLAYER, TEAM_AWAY, TEAM_HOME } from './config.js';
+import { BALL, FIELD, FORMATIONS, GOAL, MATCH_SECONDS, MENTALITIES, NAMES, PITCH, PLAYER, PRESSINGS, SQUADS, TEAM_AWAY, TEAM_HOME } from './config.js';
 import { FONT, PALETTE } from './config.js';
-import { formationSpots } from './world.js';
+import { formationSpots, teamStrength } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_SELECT_TEAM = 'select-team';
@@ -22,13 +22,6 @@ export const SELECT_LAYOUT = {
     { x: 680, y: 140, w: 460, h: 300 },
   ],
   nextBtn: { x: 1010, y: 618, w: 220, h: 56 },
-  formationCards: [
-    { x: 660, y: 140, w: 560, h: 92 },
-    { x: 660, y: 244, w: 560, h: 92 },
-    { x: 660, y: 348, w: 560, h: 92 },
-    { x: 660, y: 452, w: 560, h: 92 },
-  ],
-  startBtn: { x: 1010, y: 618, w: 220, h: 56 },
 };
 
 // Skor dengan tim yang dipilih pemain di kiri (ikut urutan tim pilihan).
@@ -972,7 +965,7 @@ function drawTeamSelect(ctx, state) {
   ctx.font = `20px ${FONT}`;
   ctx.fillText('Pilih tim yang kamu kendalikan di derby ini', FIELD.width / 2, 118);
   const teams = [TEAM_HOME, TEAM_AWAY];
-  const roles = { 1: 'KIPER', 2: 'BEK', 3: 'BEK', 9: 'PENYERANG', 10: 'PENYERANG' };
+  const roles = { 1: 'KIPER', 2: 'BEK', 5: 'BEK', 9: 'PENYERANG', 10: 'PENYERANG' };
   teams.forEach((team, i) => {
     const c = SELECT_LAYOUT.teamCards[i];
     const selected = state.selectTeam === i;
@@ -1006,7 +999,7 @@ function drawTeamSelect(ctx, state) {
     // baris ke-5 (lencana 30px) harus muat di dalam kartu (bawah 440).
     const names = NAMES[team.key];
     ctx.textAlign = 'left';
-    [1, 2, 3, 9, 10].forEach((num, ri) => {
+    [1, 2, 5, 9, 10].forEach((num, ri) => {
       const ry = c.y + 128 + ri * 36;
       ctx.fillStyle = team.colour;
       roundRect(ctx, c.x + 28, ry - 15, 34, 30, 5);
@@ -1040,132 +1033,279 @@ function drawTeamSelect(ctx, state) {
   ctx.fillText('← → pilih tim  •  Enter / klik LANJUT untuk lanjut', FIELD.width / 2, 652);
 }
 
-// ---- Layar formasi + susunan pemain ---------------------------------------
-// Kiri: diagram lapangan susunan formasi terpilih (5 pemain tim pilihan,
-// nomor di titik + nama di bawah). Kanan: 4 pilihan formasi.
-function drawFormationSelect(ctx, state) {
+// ---- Layar ATUR TIM (8 Des 2026 — referensi Hadi "ATUR TIM HARIMAU") -----
+// Kiri: daftar skuad 9 pemain (nomor + nama + STARTER/CADANGAN + CPT/TBK/
+// TKL). Tengah: lapangan mini portrait dengan posisi formasi (ketuk posisi
+// lalu ketuk pemain di daftar = tukar). Kanan: FORMASI + MENTALITAS +
+// PRESSING + KEKUATAN TIM (rata-rata starter lapangan) + KICK OFF!
+const MANAGE = {
+  left: { x: 24, y: 96, w: 436, h: 592 },
+  pitch: { x: 476, y: 96, w: 328, h: 592 },
+  right: { x: 820, y: 96, w: 436, h: 592 },
+  rowH: 59,
+  rowY0: 140,
+};
+
+function manageSpotPositions(state, team) {
+  const formId = state.formations[team.key];
+  const spots = formationSpots(team, formId);
+  const starters = state.starters[team.key];
+  const attackDir = team === TEAM_HOME ? 1 : -1;
+  const px = MANAGE.pitch.x + 16, py = MANAGE.pitch.y + 16;
+  const pw = MANAGE.pitch.w - 32, ph = MANAGE.pitch.h - 32;
+  return spots.map((s, i) => {
+    const num = starters[i];
+    const member = SQUADS[team.key].find((m) => m.num === num);
+    // Portrait: sumbu serang (world x) -> vertikal (atas = maju),
+    // world y -> horizontal. Padding 30 supaya titik + pil nama tidak
+    // keluar dari lapangan mini.
+    const fwd = attackDir === 1 ? 1 - (s.x - PITCH.x) / PITCH.w : (s.x - PITCH.x) / PITCH.w;
+    return {
+      slot: i, role: s.role, num,
+      name: member ? member.name : NAMES[team.key][num],
+      dx: px + 30 + ((s.y - PITCH.y) / PITCH.h) * (pw - 60),
+      dy: py + 30 + fwd * (ph - 60),
+    };
+  });
+}
+
+// Hit-test layar ATUR TIM (dipakai main.js): baris skuad, posisi lapangan,
+// tombol formasi/mentalitas/pressing, KICK OFF! — dihitung dari state,
+// sumber yang sama dengan gambar (tidak ada koordinat ganda).
+export function manageLayout(state) {
   const team = state.userTeam ?? TEAM_HOME;
-  const form = FORMATIONS[state.selectFormation] ?? FORMATIONS[0];
+  const left = MANAGE.left;
+  const right = MANAGE.right;
+  return {
+    team,
+    rows: SQUADS[team.key].map((_, i) => ({ x: left.x, y: MANAGE.rowY0 + i * MANAGE.rowH, w: left.w, h: 56 })),
+    spots: manageSpotPositions(state, team).map((s) => ({ ...s, x: s.dx - 26, y: s.dy - 26, w: 52, h: 52 })),
+    formationBtns: FORMATIONS.map((_, i) => ({ x: right.x + (i % 2) * 230, y: 136 + Math.floor(i / 2) * 64, w: 206, h: 56 })),
+    mentalityBtns: MENTALITIES.map((_, i) => ({ x: right.x + i * 149, y: 306, w: 138, h: 48 })),
+    pressingBtns: PRESSINGS.map((_, i) => ({ x: right.x + i * 149, y: 406, w: 138, h: 48 })),
+    kickoffBtn: { x: right.x, y: 620, w: right.w, h: 64 },
+  };
+}
+
+function drawManageTeam(ctx, state) {
+  const team = state.userTeam ?? TEAM_HOME;
+  const layout = manageLayout(state);
+  const strength = teamStrength(state, team.key);
+  const squad = SQUADS[team.key];
+  const spots = manageSpotPositions(state, team);
+
   ctx.fillStyle = 'rgba(8,12,20,0.72)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-  ctx.textAlign = 'center';
+
+  // Judul + perisai + petunjuk.
+  drawShield(ctx, 58, 44, 52, 60, team);
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `bold 46px ${FONT}`;
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#1e2a5a';
-  ctx.strokeText('FORMASI & PEMAIN', FIELD.width / 2, 62);
   ctx.fillStyle = '#facc15';
-  ctx.fillText('FORMASI & PEMAIN', FIELD.width / 2, 62);
-  // Subjudul putih di atas latar gelap (merah tim menabrak spanduk merah).
-  ctx.fillStyle = 'rgba(10,14,22,0.85)';
-  roundRect(ctx, FIELD.width / 2 - 260, 78, 520, 32, 8);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.text;
-  ctx.font = `bold 22px ${FONT}`;
-  const subText = `${team.name} FC  —  susunan pemain & formasi`;
-  ctx.fillText(subText, FIELD.width / 2, 100);
-  // Perisai kecil tim terpilih di kiri teks subjudul.
-  drawShield(ctx, FIELD.width / 2 - ctx.measureText(subText).width / 2 - 32, 100, 30, 34, team);
-  // Panel diagram kiri.
-  ctx.fillStyle = 'rgba(10,14,22,0.88)';
-  roundRect(ctx, 60, 130, 560, 400, 12);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.text;
+  ctx.font = `bold 44px ${FONT}`;
+  ctx.fillText(`ATUR TIM ${team.name}`, 96, 46);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#c7d2fe';
   ctx.font = `bold 20px ${FONT}`;
-  ctx.fillText(`SUSUNAN — ${form.name}`, 340, 162);
-  // Mini-lapangan.
-  const mx = 90, my = 182, mw = 500, mh = 280;
+  ctx.fillText('Ketuk posisi di lapangan, lalu ketuk pemain di daftar', 1256, 46);
+
+  // Panel kiri: SKUAD.
+  const left = MANAGE.left;
+  ctx.fillStyle = 'rgba(16,22,48,0.95)';
+  roundRect(ctx, left.x, left.y, left.w, left.h, 12);
+  ctx.fill();
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 26px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('SKUAD', left.x + 16, 122);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `bold 17px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('CPT', 336, 122);
+  ctx.fillText('TBK', 384, 122);
+  ctx.fillText('TKL', 432, 122);
+  squad.forEach((m, i) => {
+    const r = layout.rows[i];
+    const isStarter = state.starters[team.key].includes(m.num);
+    const isSelected = state.managePlayer === m.num;
+    ctx.fillStyle = isSelected ? 'rgba(59,82,246,0.8)' : isStarter ? 'rgba(190,40,50,0.32)' : 'rgba(10,14,22,0.55)';
+    roundRect(ctx, r.x + 6, r.y, r.w - 12, r.h, 8);
+    ctx.fill();
+    // Lingkaran nomor: kiper emas, pemain lapangan merah.
+    const isGk = m.num === 1 || m.num === 12;
+    ctx.fillStyle = isGk ? '#b45309' : '#dc2626';
+    ctx.beginPath();
+    ctx.arc(r.x + 34, r.y + 28, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold 20px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(String(m.num), r.x + 34, r.y + 29);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `bold 22px ${FONT}`;
+    ctx.fillText(m.name, r.x + 66, r.y + 21);
+    ctx.fillStyle = isStarter ? '#fbbf24' : '#94a3b8';
+    ctx.font = `bold 14px ${FONT}`;
+    ctx.fillText(isStarter ? 'STARTER' : 'CADANGAN', r.x + 66, r.y + 44);
+    // Statistik: >=80 hijau seperti referensi.
+    [m.cpt, m.tbk, m.tkl].forEach((v, k) => {
+      ctx.fillStyle = v >= 80 ? '#4ade80' : '#f8fafc';
+      ctx.font = `bold 20px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(String(v), 336 + k * 48, r.y + 29);
+    });
+  });
+
+  // Panel tengah: lapangan mini portrait.
+  const pitch = MANAGE.pitch;
+  ctx.fillStyle = 'rgba(16,22,48,0.95)';
+  roundRect(ctx, pitch.x, pitch.y, pitch.w, pitch.h, 12);
+  ctx.fill();
+  const mx = pitch.x + 16, my = pitch.y + 16, mw = pitch.w - 32, mh = pitch.h - 32;
   ctx.fillStyle = '#2f8340';
   ctx.fillRect(mx, my, mw, mh);
   ctx.fillStyle = '#3a8f47';
-  for (let i = 0; i < 5; i++) ctx.fillRect(mx + (i * mw) / 5, my, mw / 10, mh);
+  for (let i = 0; i < 7; i += 2) ctx.fillRect(mx, my + (i * mh) / 7, mw, mh / 7);
   ctx.strokeStyle = 'rgba(255,255,255,0.9)';
   ctx.lineWidth = 2;
   ctx.strokeRect(mx, my, mw, mh);
   ctx.beginPath();
-  ctx.moveTo(mx + mw / 2, my);
-  ctx.lineTo(mx + mw / 2, my + mh);
+  ctx.moveTo(mx, my + mh / 2);
+  ctx.lineTo(mx + mw, my + mh / 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(mx + mw / 2, my + mh / 2, 42, 0, Math.PI * 2);
+  ctx.arc(mx + mw / 2, my + mh / 2, 40, 0, Math.PI * 2);
   ctx.stroke();
-  // Titik pemain: posisi formasi (kanonis serang ke kanan — bentuknya sama
-  // untuk kedua tim, hanya arah serang di lapangan yang berlawanan)
-  // dipetakan ke mini-lapangan; nomor di dalam titik, nama di bawah titik.
-  const names = NAMES[team.key];
-  const spots = formationSpots(TEAM_HOME, form.id);
+  // Kotak penalti atas (serang) + bawah (kandang).
+  ctx.strokeRect(mx + mw * 0.28, my, mw * 0.44, 62);
+  ctx.strokeRect(mx + mw * 0.28, my + mh - 62, mw * 0.44, 62);
   for (const s of spots) {
-    const dx = mx + ((s.x - PITCH.x) / PITCH.w) * mw;
-    const dy = my + ((s.y - PITCH.y) / PITCH.h) * mh;
     const isGk = s.role === 'GK';
+    const selected = state.manageSlot === s.slot;
+    if (selected) {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(s.dx, s.dy, 29, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.fillStyle = isGk ? '#facc15' : team.colour;
     ctx.beginPath();
-    ctx.arc(dx, dy, 17, 0, Math.PI * 2);
+    ctx.arc(s.dx, s.dy, 24, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = 'rgba(0,0,0,0.4)';
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = isGk ? '#1f2937' : '#ffffff';
-    ctx.font = `bold 16px ${FONT}`;
+    ctx.font = `bold 20px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(s.num), dx, dy + 1);
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = `bold 13px ${FONT}`;
-    // Nama dijepit di dalam mini-lapangan (kiper di tepi kiri meluber).
-    const nameX = Math.max(mx + 32, Math.min(mx + mw - 32, dx));
-    // Halo gelap supaya nama tetap terbaca bila menabrak garis lapangan
-    // (mis. lingkaran tengah memotong nama AGUS di formasi 2-2).
-    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-    ctx.lineWidth = 3;
-    ctx.strokeText(names[s.num].toUpperCase(), nameX, dy + 30);
-    ctx.fillText(names[s.num].toUpperCase(), nameX, dy + 30);
-  }
-  // Kartu pilihan formasi (kanan).
-  FORMATIONS.forEach((f, i) => {
-    const c = SELECT_LAYOUT.formationCards[i];
-    const selected = state.selectFormation === i;
-    ctx.fillStyle = selected ? 'rgba(20,26,40,0.96)' : 'rgba(10,14,22,0.88)';
-    roundRect(ctx, c.x, c.y, c.w, c.h, 10);
+    ctx.fillText(String(s.num), s.dx, s.dy + 1);
+    // Pil nama di bawah titik (di ATAS bila titik di tepi bawah, supaya
+    // tidak keluar lapangan mini); nama emas bila posisi terpilih.
+    const below = s.dy + 50 <= my + mh;
+    const pillY = below ? s.dy + 28 : s.dy - 50;
+    ctx.font = `bold 14px ${FONT}`;
+    const nw = ctx.measureText(s.name).width + 16;
+    ctx.fillStyle = 'rgba(10,14,22,0.9)';
+    roundRect(ctx, s.dx - nw / 2, pillY, nw, 22, 11);
     ctx.fill();
-    ctx.lineWidth = selected ? 4 : 2;
-    ctx.strokeStyle = selected ? PALETTE.gold : 'rgba(255,255,255,0.25)';
-    ctx.stroke();
-    ctx.fillStyle = selected ? PALETTE.gold : PALETTE.text;
-    ctx.font = `bold 24px ${FONT}`;
-    ctx.textAlign = 'left';
+    ctx.fillStyle = selected ? '#facc15' : '#ffffff';
+    ctx.fillText(s.name, s.dx, pillY + 11);
+  }
+
+  // Panel kanan: FORMASI / MENTALITAS / PRESSING / KEKUATAN TIM / KICK OFF!
+  const right = MANAGE.right;
+  ctx.fillStyle = 'rgba(16,22,48,0.95)';
+  roundRect(ctx, right.x, right.y, right.w, right.h, 12);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 26px ${FONT}`;
+  ctx.fillText('FORMASI', right.x + 16, 122);
+  FORMATIONS.forEach((f, i) => {
+    const b = layout.formationBtns[i];
+    const selected = state.selectFormation === i;
+    ctx.fillStyle = selected ? '#facc15' : 'rgba(30,42,90,0.9)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.fill();
+    ctx.fillStyle = selected ? '#1f2937' : '#f8fafc';
+    ctx.font = `bold 26px ${FONT}`;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(f.name, c.x + 22, c.y + 32);
-    ctx.fillStyle = PALETTE.muted;
-    ctx.font = `16px ${FONT}`;
-    // Hanya desc (tanpa awalan style — teks kepanjangan tertutup lencana).
-    ctx.fillText(f.desc, c.x + 22, c.y + 66);
-    if (selected) {
-      ctx.fillStyle = PALETTE.gold;
-      roundRect(ctx, c.x + c.w - 128, c.y + 30, 108, 32, 16);
-      ctx.fill();
-      ctx.fillStyle = '#1f2937';
-      ctx.font = `bold 16px ${FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('✓ DIPAKAI', c.x + c.w - 74, c.y + 47);
-    }
+    ctx.fillText(f.name.split(' ')[0], b.x + b.w / 2, b.y + b.h / 2 + 1);
   });
-  // Tombol MULAI + petunjuk kontrol.
-  const sb = SELECT_LAYOUT.startBtn;
-  ctx.fillStyle = PALETTE.gold;
-  roundRect(ctx, sb.x, sb.y, sb.w, sb.h, 10);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 26px ${FONT}`;
+  ctx.fillText('MENTALITAS', right.x + 16, 288);
+  MENTALITIES.forEach((m, i) => {
+    const b = layout.mentalityBtns[i];
+    const selected = state.mentality[team.key] === m.id;
+    ctx.fillStyle = selected ? '#facc15' : 'rgba(30,42,90,0.9)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.fill();
+    ctx.fillStyle = selected ? '#1f2937' : '#f8fafc';
+    ctx.font = `bold 19px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.name, b.x + b.w / 2, b.y + b.h / 2 + 1);
+  });
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 26px ${FONT}`;
+  ctx.fillText('PRESSING', right.x + 16, 388);
+  PRESSINGS.forEach((pr, i) => {
+    const b = layout.pressingBtns[i];
+    const selected = state.pressing[team.key] === pr.id;
+    ctx.fillStyle = selected ? '#facc15' : 'rgba(30,42,90,0.9)';
+    roundRect(ctx, b.x, b.y, b.w, b.h, 10);
+    ctx.fill();
+    ctx.fillStyle = selected ? '#1f2937' : '#f8fafc';
+    ctx.font = `bold 19px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pr.name, b.x + b.w / 2, b.y + b.h / 2 + 1);
+  });
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#facc15';
+  ctx.font = `bold 26px ${FONT}`;
+  ctx.fillText('KEKUATAN TIM', right.x + 16, 488);
+  const strengthRows = [
+    ['Cepat', strength.cpt],
+    ['Tembak', strength.tbk],
+    ['Tekel', strength.tkl],
+  ];
+  strengthRows.forEach(([label, value], i) => {
+    const y = 516 + i * 32;
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `bold 20px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, right.x + 16, y);
+    const barX = right.x + 116, barW = 240;
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    roundRect(ctx, barX, y - 6, barW, 12, 6);
+    ctx.fill();
+    ctx.fillStyle = '#e5484d';
+    if (value > 0) {
+      roundRect(ctx, barX, y - 6, Math.max(4, (barW * value) / 100), 12, 6);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `bold 22px ${FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(String(value), right.x + right.w - 16, y);
+  });
+  const kb = layout.kickoffBtn;
+  ctx.fillStyle = '#facc15';
+  roundRect(ctx, kb.x, kb.y, kb.w, kb.h, 12);
   ctx.fill();
   ctx.fillStyle = '#1f2937';
-  ctx.font = `bold 22px ${FONT}`;
+  ctx.font = `bold 32px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('MULAI ▶', sb.x + sb.w / 2, sb.y + sb.h / 2 + 1);
-  ctx.fillStyle = PALETTE.muted;
-  ctx.font = `19px ${FONT}`;
-  ctx.fillText('↑ ↓ pilih formasi  •  Enter / klik MULAI untuk kick-off', FIELD.width / 2, 652);
+  ctx.fillText('KICK OFF!', kb.x + kb.w / 2, kb.y + kb.h / 2 + 1);
 }
 
 function drawPaused(ctx) {
@@ -1361,7 +1501,7 @@ export function createRenderer(canvas) {
     drawGoalBanner(ctx, state);
     if (state.screen === SCREEN_TITLE) drawTitle(ctx, state);
     else if (state.screen === SCREEN_SELECT_TEAM) drawTeamSelect(ctx, state);
-    else if (state.screen === SCREEN_SELECT_FORMATION) drawFormationSelect(ctx, state);
+    else if (state.screen === SCREEN_SELECT_FORMATION) drawManageTeam(ctx, state);
     else if (state.screen === SCREEN_PAUSED) drawPaused(ctx);
     else if (state.screen === SCREEN_OVER) drawOver(ctx, state);
   }
