@@ -11,24 +11,21 @@ export const TEAM_HOME = { key: 'home', name: 'HARIMAU', short: 'HAR', colour: '
 export const TEAM_AWAY = { key: 'away', name: 'ELANG', short: 'ELA', colour: '#3b82f6', dark: '#1d4ed8', trim: '#fde68a' };
 
 export const PLAYER = {
-  radius: 15,
-  walkSpeed: 235,
-  sprintSpeed: 330,
+  radius: 19,
+  walkSpeed: 255,
   accel: 2100,
-  staminaMax: 100,
-  staminaDrain: 34,
-  staminaRegen: 16,
-  staminaShootCost: 12,
   tackleRange: 30,
-  tackleCooldown: 0.9,
-  dribbleOffset: 24,
+  tackleCooldown: 1.6,
+  shootCooldown: 1.2,
+  passCooldown: 0.4,
+  dribbleOffset: 28,
 };
 
 export const BALL = {
-  radius: 9,
+  radius: 12,
   friction: 0.985,
   passSpeed: 560,
-  shootSpeed: 730,
+  shootSpeed: 680,
   maxSpeed: 900,
   trailLength: 10,
 };
@@ -36,14 +33,17 @@ export const BALL = {
 export const AI = {
   pressSpeed: 225,
   supportSpeed: 195,
-  keeperSpeed: 285,
-  keeperDive: 470,
+  keeperSpeed: 330,
+  keeperDive: 430,
   reaction: 0.25,
 };
 
 export const PALETTE = {
-  grassA: '#3d9b4f',
-  grassB: '#358a45',
+  grassA: '#3f9e4d',
+  grassB: '#359142',
+  dirtA: '#a08050',
+  dirtB: '#8d7a45',
+  patch: 'rgba(96,140,70,0.4)',
   line: 'rgba(255,255,255,0.92)',
   stand: '#20242e',
   standRoof: '#161a23',

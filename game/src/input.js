@@ -1,6 +1,6 @@
 // Keyboard and mouse input: one object, read every frame. WASD or arrows
-// move, Shift sprints (stamina), X passes, Space or Z shoots, P pauses,
-// Enter or click confirms, M mutes. Nothing here touches the simulation.
+// move, X passes, Space or Z shoots, P pauses, Enter or click confirms,
+// M mutes. Nothing here touches the simulation.
 export const ACTION_CONFIRM = 'confirm';
 export const ACTION_PAUSE = 'pause';
 export const ACTION_MUTE = 'mute';
@@ -12,7 +12,6 @@ const KEYMAP = {
   KeyS: 'down', ArrowDown: 'down',
   KeyA: 'left', ArrowLeft: 'left',
   KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'sprint', ShiftRight: 'sprint',
   KeyX: 'pass', Space: 'shoot', KeyZ: 'shoot',
   Enter: 'confirm', KeyP: 'pause', KeyM: 'mute',
 };

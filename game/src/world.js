@@ -28,7 +28,7 @@ function makePlayer(team, spot) {
     team, role: spot.role, num: spot.num,
     x: spot.x, y: spot.y, homeX: spot.x, homeY: spot.y,
     vx: 0, vy: 0, fx: team === TEAM_HOME ? 1 : -1, fy: 0,
-    stamina: PLAYER.staminaMax, tackleCd: 0, controlled: false,
+    tackleCd: 0, shootCd: 0, passCd: 0, receiveCd: 0, controlled: false, celebrate: false, lying: false,
   };
 }
 
@@ -37,7 +37,7 @@ function resetPositions(state, kickoffTeam) {
     const spots = formation(p.team);
     const spot = spots.find((s) => s.role === p.role && s.num === p.num);
     p.x = spot.x; p.y = spot.y; p.homeX = spot.x; p.homeY = spot.y;
-    p.vx = 0; p.vy = 0; p.tackleCd = 0;
+    p.vx = 0; p.vy = 0; p.tackleCd = 0; p.shootCd = 0; p.passCd = 0; p.celebrate = false; p.lying = false;
     p.fx = p.team === TEAM_HOME ? 1 : -1; p.fy = 0;
   }
   const kicker = state.players.find((p) => p.team === kickoffTeam && p.num === 10);
@@ -45,8 +45,10 @@ function resetPositions(state, kickoffTeam) {
   state.ball.z = 0; state.ball.vz = 0; state.ball.vx = 0; state.ball.vy = 0;
   state.ball.owner = kicker;
   state.ball.receiver = null;
+  state.ball.passer = null;
   state.ball.trail = [];
   state.ball.lastTouch = kickoffTeam;
+  kicker.receiveCd = 0.25;
   kicker.x = CENTRE.x - 24; kicker.y = CENTRE.y + 10;
   state.controlled = kicker;
   kicker.controlled = true;
@@ -99,6 +101,20 @@ function nearestToBall(state, team) {
   return best;
 }
 
+// Nearest player of a team that the human is NOT controlling: the AI
+// presser/chaser, so an AI teammate always presses even when the human
+// is the nearest player to the ball.
+function nearestFreeToBall(state, team) {
+  let best = null;
+  let bestD = Infinity;
+  for (const p of state.players) {
+    if (p.team !== team || p.controlled) continue;
+    const d = dist(p, state.ball);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
 function setControlled(state, player) {
   if (state.controlled) state.controlled.controlled = false;
   state.controlled = player;
@@ -108,6 +124,8 @@ function setControlled(state, player) {
 export function passBall(state) {
   const carrier = state.ball.owner;
   if (!carrier) return false;
+  if (carrier.passCd > 0) return false;
+  carrier.passCd = PLAYER.passCooldown;
   const mates = state.players.filter((p) => p.team === carrier.team && p !== carrier);
   let best = null;
   let bestScore = -Infinity;
@@ -131,6 +149,7 @@ export function passBall(state) {
   state.ball.vy = (dy / d) * BALL.passSpeed;
   state.ball.owner = null;
   state.ball.receiver = best;
+  state.ball.passer = carrier;
   state.ball.lastTouch = carrier.team;
   state.stats.passes += 1;
   return true;
@@ -139,19 +158,21 @@ export function passBall(state) {
 export function shootBall(state) {
   const carrier = state.ball.owner;
   if (!carrier) return false;
-  if (carrier.stamina < PLAYER.staminaShootCost) return false;
-  carrier.stamina -= PLAYER.staminaShootCost;
+  if (carrier.shootCd > 0) return false;
+  carrier.shootCd = PLAYER.shootCooldown;
   const goalX = carrier.team === TEAM_HOME ? RIGHT_GOAL_X : LEFT_GOAL_X;
-  const aimY = CENTRE.y + (state.random ? state.random.range(-75, 75) : 0) + carrier.fy * 40;
+  const aimY = CENTRE.y + (state.random ? state.random.range(-100, 100) : 0) + carrier.fy * 40;
   const dx = goalX - state.ball.x;
   const dy = aimY - state.ball.y;
   const d = Math.hypot(dx, dy);
   state.ball.vx = (dx / d) * BALL.shootSpeed;
   state.ball.vy = (dy / d) * BALL.shootSpeed;
-  state.ball.vz = 210;
+  state.ball.vz = 110;
   state.ball.owner = null;
   state.ball.receiver = null;
+  state.ball.passer = null;
   state.ball.lastTouch = carrier.team;
+  state.ball.gkError = state.random ? state.random.range(-30, 30) : 0;
   state.stats.shots += 1;
   return true;
 }
@@ -176,6 +197,27 @@ function awardGoal(state, team) {
       life: state.random ? state.random.range(0.9, 1.8) : 1.2,
     });
   }
+}
+
+function goalKick(state, defendingTeam) {
+  // Behind the goal without a goal is a goal kick: the ball restarts at
+  // the defending keeper's feet, no rebound pinball.
+  const keeper = state.players.find((p) => p.team === defendingTeam && p.role === 'GK');
+  const gx = defendingTeam === TEAM_HOME ? LEFT_GOAL_X : RIGHT_GOAL_X;
+  const dir = defendingTeam === TEAM_HOME ? 1 : -1;
+  keeper.x = gx + dir * 40;
+  keeper.y = CENTRE.y;
+  keeper.vx = 0; keeper.vy = 0;
+  state.ball.x = keeper.x + dir * 30;
+  state.ball.y = keeper.y;
+  state.ball.z = 0; state.ball.vz = 0; state.ball.vx = 0; state.ball.vy = 0;
+  state.ball.owner = keeper;
+  state.ball.receiver = null;
+  state.ball.passer = null;
+  state.ball.trail = [];
+  state.ball.lastTouch = defendingTeam;
+  keeper.receiveCd = 0.25;
+  if (defendingTeam === TEAM_HOME) setControlled(state, keeper);
 }
 
 function updateBall(state, dt) {
@@ -210,35 +252,45 @@ function updateBall(state, dt) {
   // Goalkeeper save: a fast ball at the keeper's hands is caught, not scored.
   if (speed > 420) {
     for (const p of state.players) {
-      if (p.role === 'GK' && dist(p, b) < PLAYER.radius + BALL.radius && b.z < 30) {
+      if (p.role === 'GK' && dist(p, b) < 26 && b.z < 30) {
         b.owner = p;
         b.receiver = null;
+        b.passer = null;
         b.vx = 0; b.vy = 0; b.vz = 0; b.z = 0;
         b.lastTouch = p.team;
+        p.receiveCd = 0.25;
         if (p.team === TEAM_HOME) setControlled(state, p);
         return;
       }
     }
   }
-  // Goal lines: inside the mouth and under the bar is a goal, else it bounces.
+  // Goal lines: inside the mouth and under the bar is a goal; anything else
+  // crossing the line is a goal kick, never a rebound off the back wall.
   const inMouth = b.y > GOAL.mouthTop && b.y < GOAL.mouthBottom;
   if (b.x < LEFT_GOAL_X + BALL.radius) {
     if (inMouth && b.z < CROSSBAR) { awardGoal(state, TEAM_AWAY); resetPositions(state, TEAM_HOME); return; }
-    b.x = LEFT_GOAL_X + BALL.radius; b.vx = Math.abs(b.vx) * 0.6;
+    goalKick(state, TEAM_HOME);
+    return;
   }
   if (b.x > RIGHT_GOAL_X - BALL.radius) {
     if (inMouth && b.z < CROSSBAR) { awardGoal(state, TEAM_HOME); resetPositions(state, TEAM_AWAY); return; }
-    b.x = RIGHT_GOAL_X - BALL.radius; b.vx = -Math.abs(b.vx) * 0.6;
+    goalKick(state, TEAM_AWAY);
+    return;
   }
   // Loose ball: the nearest player of the receiving side collects it.
+  // The passer cannot re-collect their own pass while the ball is still
+  // at their feet (it starts 28px away, inside the collect radius).
   if (speed < 420 || b.receiver) {
     for (const p of state.players) {
+      if (b.passer === p && dist(p, b) < 70) continue;
       if (dist(p, b) < PLAYER.radius + BALL.radius + 4 && b.z < 20) {
         if (b.receiver && p !== b.receiver && dist(p, b) > dist(b.receiver, b) + 26) continue;
         b.owner = p;
         b.receiver = null;
+        b.passer = null;
         b.vx = 0; b.vy = 0; b.vz = 0; b.z = 0;
         b.lastTouch = p.team;
+        p.receiveCd = 0.25;
         if (p.team === TEAM_HOME) setControlled(state, p);
         break;
       }
@@ -269,7 +321,6 @@ function updateAi(state, dt) {
   const awayHas = b.owner && b.owner.team === TEAM_AWAY;
   for (const p of state.players) {
     if (p.controlled) continue;
-    p.tackleCd = Math.max(0, p.tackleCd - dt);
     const ownGoalX = p.team === TEAM_HOME ? LEFT_GOAL_X : RIGHT_GOAL_X;
     const attackDir = p.team === TEAM_HOME ? 1 : -1;
     if (b.owner === p) {
@@ -279,28 +330,45 @@ function updateAi(state, dt) {
         continue;
       }
       const goalX = p.team === TEAM_HOME ? RIGHT_GOAL_X : LEFT_GOAL_X;
-      steer(p, goalX - attackDir * 60, CENTRE.y + (p.y - CENTRE.y) * 0.4, AI.pressSpeed, dt);
+      steer(p, goalX - attackDir * 60, CENTRE.y + (p.y - CENTRE.y) * 0.4, AI.supportSpeed, dt);
       const dGoal = Math.hypot(goalX - p.x, CENTRE.y - p.y);
       let nearestOpp = Infinity;
       for (const q of state.players) {
         if (q.team !== p.team) nearestOpp = Math.min(nearestOpp, dist(p, q));
       }
-      if (dGoal < 300 && p.stamina > PLAYER.staminaShootCost) {
+      if (dGoal < 300) {
         if (state.random.next() < dt * 1.4) shootBall(state);
-      } else if (nearestOpp < 46) {
+      } else if (nearestOpp < 30 && state.random.next() < dt * 1.5) {
         passBall(state);
       }
       continue;
     }
     if (p.role === 'GK') {
-      const shotComing = !b.owner && Math.abs(b.vx) > 380 && ((attackDir === 1 && b.vx < 0) || (attackDir === -1 && b.vx > 0));
-      if (shotComing) {
+      const ballSpeed = Math.hypot(b.vx, b.vy);
+      const shotComing = !b.owner && ballSpeed > 380 && ((attackDir === 1 && b.vx < 0) || (attackDir === -1 && b.vx > 0));
+      if (b.owner && b.owner.team !== p.team && dist(p, b.owner) < 55) {
+        // Rush out: close the carrier down instead of waiting on the line.
+        steer(p, b.owner.x, b.owner.y, AI.keeperDive, dt);
+      } else if (shotComing) {
         const t = (ownGoalX - b.x) / (b.vx || 1);
-        const interceptY = b.y + b.vy * Math.max(0, t);
+        const interceptY = b.y + b.vy * Math.max(0, t) + (b.gkError || 0);
         steer(p, ownGoalX + attackDir * 26, Math.max(GOAL.mouthTop - 30, Math.min(GOAL.mouthBottom + 30, interceptY)), AI.keeperDive, dt);
       } else {
         const gy = Math.max(GOAL.mouthTop - 20, Math.min(GOAL.mouthBottom + 20, b.y));
         steer(p, ownGoalX + attackDir * 26, gy, AI.keeperSpeed, dt);
+      }
+      // The keeper tackles like any defender: a carrier dribbling past
+      // the line must be stopped, not watched.
+      if (b.owner && b.owner.team !== p.team && p.tackleCd <= 0 && b.owner.receiveCd <= 0 && dist(p, b.owner) < PLAYER.tackleRange) {
+        b.owner = p;
+        b.receiver = null;
+        b.passer = null;
+        b.vx = 0; b.vy = 0; b.z = 0; b.vz = 0;
+        b.lastTouch = p.team;
+        p.tackleCd = PLAYER.tackleCooldown;
+        p.receiveCd = 0.25;
+        state.stats.tackles += 1;
+        if (p.team === TEAM_HOME) setControlled(state, p);
       }
       continue;
     }
@@ -308,8 +376,8 @@ function updateAi(state, dt) {
     let tx = p.homeX + shift;
     let ty = p.homeY + (b.y - CENTRE.y) * 0.22;
     let speed = AI.supportSpeed;
-    const nearestFoe = b.owner && b.owner.team !== p.team ? nearestToBall(state, p.team) : null;
-    if (b.owner && b.owner.team !== p.team && nearestFoe === p) {
+    const presser = nearestFreeToBall(state, p.team);
+    if (b.owner && b.owner.team !== p.team && presser === p) {
       // Press the carrier.
       tx = b.x; ty = b.y; speed = AI.pressSpeed;
     } else if (homeHas && p.team === TEAM_HOME && p.role === 'FW') {
@@ -318,17 +386,19 @@ function updateAi(state, dt) {
     } else if (awayHas && p.team === TEAM_AWAY && p.role === 'FW') {
       tx = p.homeX + shift + attackDir * 90;
       ty = p.homeY + (b.y - CENTRE.y) * 0.3;
-    } else if (!b.owner && nearestToBall(state, p.team) === p) {
+    } else if (!b.owner && nearestFreeToBall(state, p.team) === p) {
       tx = b.x; ty = b.y; speed = AI.pressSpeed;
     }
     steer(p, tx, ty, speed, dt);
-    // Tackle: close to the carrier and ready.
-    if (b.owner && b.owner.team !== p.team && p.tackleCd <= 0 && dist(p, b.owner) < PLAYER.tackleRange) {
+    // Tackle: close to the carrier and ready (not during first-touch grace).
+    if (b.owner && b.owner.team !== p.team && p.tackleCd <= 0 && b.owner.receiveCd <= 0 && dist(p, b.owner) < PLAYER.tackleRange) {
       b.owner = p;
       b.receiver = null;
+      b.passer = null;
       b.vx = 0; b.vy = 0; b.z = 0; b.vz = 0;
       b.lastTouch = p.team;
       p.tackleCd = PLAYER.tackleCooldown;
+      p.receiveCd = 0.25;
       state.stats.tackles += 1;
       if (p.team === TEAM_HOME) setControlled(state, p);
     }
@@ -339,14 +409,7 @@ function updateControlled(state, input, dt) {
   const p = state.controlled;
   if (!p) return;
   const axis = input.axis();
-  const wantSprint = input.isHeld('sprint') && (axis.x !== 0 || axis.y !== 0);
   let speed = PLAYER.walkSpeed;
-  if (wantSprint && p.stamina > 1) {
-    speed = PLAYER.sprintSpeed;
-    p.stamina = Math.max(0, p.stamina - PLAYER.staminaDrain * dt);
-  } else {
-    p.stamina = Math.min(PLAYER.staminaMax, p.stamina + PLAYER.staminaRegen * dt);
-  }
   if (state.ball.owner === p) speed *= 0.88;
   const len = Math.hypot(axis.x, axis.y) || 1;
   const tx = (axis.x / len) * speed;
@@ -356,6 +419,20 @@ function updateControlled(state, input, dt) {
   if (axis.x !== 0 || axis.y !== 0) {
     p.fx = axis.x / len;
     p.fy = axis.y / len;
+  }
+  // Proximity tackle: the controlled player wins the ball like any AI
+  // player when close to the carrier (same range and cooldown).
+  const carrier = state.ball.owner;
+  if (carrier && carrier.team !== p.team && p.tackleCd <= 0 && carrier.receiveCd <= 0
+    && dist(p, carrier) < PLAYER.tackleRange) {
+    state.ball.owner = p;
+    state.ball.receiver = null;
+    state.ball.passer = null;
+    state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0; state.ball.vz = 0;
+    state.ball.lastTouch = p.team;
+    p.tackleCd = PLAYER.tackleCooldown;
+    p.receiveCd = 0.25;
+    state.stats.tackles += 1;
   }
   // Switch control to the home player nearest a loose ball.
   if (!state.ball.owner || state.ball.owner.team !== TEAM_HOME) {
@@ -378,6 +455,12 @@ export function updateWorld(state, input, dt, sound) {
   }
   state.goalBanner = Math.max(0, state.goalBanner - dt);
   state.crowd = Math.max(0.25, state.crowd - dt * 0.08);
+  for (const p of state.players) {
+    p.shootCd = Math.max(0, p.shootCd - dt);
+    p.passCd = Math.max(0, p.passCd - dt);
+    p.receiveCd = Math.max(0, p.receiveCd - dt);
+    p.tackleCd = Math.max(0, p.tackleCd - dt);
+  }
   state.clock -= dt;
   if (state.clock <= 0) {
     state.clock = 0;
