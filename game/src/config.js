@@ -1,0 +1,63 @@
+// Kampung Derby: every tuning number and colour in one place.
+// The playfield is a fixed 1280x720 logical area; the renderer scales it to
+// the window, so no rule below depends on the screen size.
+export const FIELD = { width: 1280, height: 720 };
+export const PITCH = { x: 70, y: 96, w: 1140, h: 556 };
+export const GOAL = { mouthTop: 300, mouthBottom: 420, depth: 26 };
+export const STEP = 1 / 60;
+export const MATCH_SECONDS = 120;
+
+export const TEAM_HOME = { key: 'home', name: 'HARIMAU', short: 'HAR', colour: '#e5484d', dark: '#a92c30', trim: '#ffffff' };
+export const TEAM_AWAY = { key: 'away', name: 'ELANG', short: 'ELA', colour: '#3b82f6', dark: '#1d4ed8', trim: '#fde68a' };
+
+export const PLAYER = {
+  radius: 15,
+  walkSpeed: 235,
+  sprintSpeed: 330,
+  accel: 2100,
+  staminaMax: 100,
+  staminaDrain: 34,
+  staminaRegen: 16,
+  staminaShootCost: 12,
+  tackleRange: 30,
+  tackleCooldown: 0.9,
+  dribbleOffset: 24,
+};
+
+export const BALL = {
+  radius: 9,
+  friction: 0.985,
+  passSpeed: 560,
+  shootSpeed: 730,
+  maxSpeed: 900,
+  trailLength: 10,
+};
+
+export const AI = {
+  pressSpeed: 225,
+  supportSpeed: 195,
+  keeperSpeed: 285,
+  keeperDive: 470,
+  reaction: 0.25,
+};
+
+export const PALETTE = {
+  grassA: '#3d9b4f',
+  grassB: '#358a45',
+  line: 'rgba(255,255,255,0.92)',
+  stand: '#20242e',
+  standRoof: '#161a23',
+  crowdA: '#f4f4f5',
+  crowdB: '#fbbf24',
+  crowdC: '#60a5fa',
+  crowdD: '#f472b6',
+  panel: 'rgba(10,14,22,0.88)',
+  panelEdge: '#fbbf24',
+  text: '#f8fafc',
+  muted: '#cbd5e1',
+  gold: '#fbbf24',
+  shadow: 'rgba(0,0,0,0.35)',
+};
+
+export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const BEST_KEY = 'kampung-derby.best';
